@@ -185,12 +185,15 @@ Future<void> report(BamDude api, List<Json> rows) async {
         p['connected'],
         p['state'],
         p['current_archive_id'],
+        p['subtask_name'],
+        p['filament_runout'],
         p['remaining_time'],
         p['awaiting_plate_clear'],
         p['hms_errors'],
       ],
   ]);
   if (lastSignature == summary) return;
+  lastSignature = null;
   reporting = true;
   try {
     final current = Map<String, dynamic>.from(
@@ -198,133 +201,185 @@ Future<void> report(BamDude api, List<Json> rows) async {
     );
     final enabled = await vault.read(key: alertKey) == 'true',
         photos = enabled && await vault.read(key: photoKey) == 'true';
-    final changed = <Json>[];
     final threshold = int.tryParse(await vault.read(key: readyKey) ?? '') ?? 0;
     final eta = int.tryParse(await vault.read(key: etaKey) ?? '') ?? 0;
     final offline = await vault.read(key: offlineKey) == 'true';
     final previous = current['ready'];
     int running = 0, attention = 0, ready = 0;
     for (final p in rows) {
-      final id = '${p["id"]}', kind = operatorEvent(p, eta, offline);
+      final kind = operatorEvent(p, eta, offline);
       if (p['connected'] == true && p['state'] == 'RUNNING') running++;
       if (canReview(p)) {
         ready++;
       } else if (event(p) != null && kind != tr.msgPrintFinished) {
         attention++;
       }
-      final signature = kind == null
-          ? ''
-          : jsonEncode([
-              operatorEvent(p, eta, offline, strings: signatureMessages),
-              p['current_archive_id'],
-              p['subtask_name'],
-            ]);
-      if (enabled &&
-          kind != null &&
-          current.containsKey(id) &&
-          current[id] != signature) {
-        changed.add(p);
-      }
-      current[id] = signature;
     }
-    current['ready'] = ready;
-    await vault.write(key: 'events', value: jsonEncode(current));
-    await HomeWidget.saveWidgetData<String>(
-      'summary',
-      tr.msgPrintingReadyAlertsUpdated(
-        (running).toString(),
-        (ready).toString(),
-        (attention).toString(),
-        (stamp).toString(),
-      ),
-    );
-    await HomeWidget.updateWidget(androidName: 'FarmWidget');
-    lastSignature = summary;
+    try {
+      await HomeWidget.saveWidgetData<String>(
+        'summary',
+        tr.msgPrintingReadyAlertsUpdated(
+          (running).toString(),
+          (ready).toString(),
+          (attention).toString(),
+          (stamp).toString(),
+        ),
+      );
+      await HomeWidget.updateWidget(androidName: 'FarmWidget');
+    } catch (_) {
+      // A launcher failure must not prevent notification delivery.
+    }
+    bool complete = true;
+    Future<void> persist() =>
+        vault.write(key: 'events', value: jsonEncode(current));
     if (enabled &&
         threshold > 0 &&
         previous is int &&
         previous < threshold &&
-        ready >= threshold &&
-        await vault.read(key: alertKey) == 'true') {
-      await notifications.show(
-        id: -80,
-        title: tr.msgTimeForARound,
-        body: tr.msgReadyToCollect((ready).toString()),
-        notificationDetails: NotificationDetails(
-          android: AndroidNotificationDetails(
-            'farm_events',
-            tr.msgFarmEvents,
-            importance: Importance.high,
-            visibility: NotificationVisibility.private,
-          ),
-        ),
-      );
-    }
-    for (final p in changed) {
-      var title = operatorEvent(p, eta, offline);
-      if (p['connected'] == true &&
-          (p['hms_errors'] as List?)?.isNotEmpty == true) {
-        try {
-          final descriptions = await api.hms(p['id']);
-          title = event({
-            ...p,
-            'hms_errors': [
-              for (final e in asRows(p['hms_errors']))
-                {
-                  ...e,
-                  'description':
-                      descriptions[e['full_code']] ??
-                      descriptions[hmsCode(e)] ??
-                      e['description'],
-                },
-            ],
-          });
-        } catch (_) {}
-      }
-      BigPictureStyleInformation? style;
-      if (photos && p['connected'] == true && p['connector_identity'] != null) {
-        try {
-          final image = await api
-              .picture(p['id'], p['connector_identity'], camera: true)
-              .timeout(const Duration(seconds: 5));
-          if (image.isNotEmpty && image.length < 1800000) {
-            style = BigPictureStyleInformation(ByteArrayAndroidBitmap(image));
-          }
-        } catch (_) {}
-      }
+        ready >= threshold) {
       if (await vault.read(key: alertKey) != 'true') return;
-      await notifications.show(
-        id: p['id'],
-        title: '${p["name"]} · $title',
-        body: p['subtask_name'] ?? tr.msgCheckPrinterStatus,
-        payload: '${p["id"]}',
-        notificationDetails: NotificationDetails(
-          android: AndroidNotificationDetails(
-            'farm_events',
-            tr.msgFarmEvents,
-            importance: Importance.high,
-            visibility: NotificationVisibility.private,
-            styleInformation: style,
-            actions: [
-              AndroidNotificationAction(
-                'open',
-                tr.msgPrinter,
-                showsUserInterface: true,
-              ),
-              if (canReview(p))
+      try {
+        await notifications.show(
+          id: -80,
+          title: tr.msgTimeForARound,
+          body: tr.msgReadyToCollect((ready).toString()),
+          notificationDetails: NotificationDetails(
+            android: AndroidNotificationDetails(
+              'farm_events',
+              tr.msgFarmEvents,
+              importance: Importance.high,
+              visibility: NotificationVisibility.private,
+            ),
+          ),
+        );
+        current['ready'] = ready;
+        await persist();
+      } catch (_) {
+        complete = false;
+      }
+    } else {
+      current['ready'] = ready;
+    }
+    final delivered = await notifyPrinters(
+      rows,
+      current,
+      enabled: enabled,
+      eta: eta,
+      offline: offline,
+      persist: persist,
+      show: (p) async {
+        var title = operatorEvent(p, eta, offline);
+        if (p['connected'] == true &&
+            (p['hms_errors'] as List?)?.isNotEmpty == true) {
+          try {
+            final descriptions = await api.hms(p['id']);
+            title = event({
+              ...p,
+              'hms_errors': [
+                for (final e in asRows(p['hms_errors']))
+                  {
+                    ...e,
+                    'description':
+                        descriptions[e['full_code']] ??
+                        descriptions[hmsCode(e)] ??
+                        e['description'],
+                  },
+              ],
+            });
+          } catch (_) {}
+        }
+        BigPictureStyleInformation? style;
+        if (photos &&
+            p['connected'] == true &&
+            p['connector_identity'] != null) {
+          try {
+            final image = await api
+                .picture(p['id'], p['connector_identity'], camera: true)
+                .timeout(const Duration(seconds: 5));
+            if (image.isNotEmpty && image.length < 1800000) {
+              style = BigPictureStyleInformation(ByteArrayAndroidBitmap(image));
+            }
+          } catch (_) {}
+        }
+        if (await vault.read(key: alertKey) != 'true') return false;
+        await notifications.show(
+          id: p['id'],
+          title: '${p["name"]} · $title',
+          body: p['subtask_name'] ?? tr.msgCheckPrinterStatus,
+          payload: '${p["id"]}',
+          notificationDetails: NotificationDetails(
+            android: AndroidNotificationDetails(
+              'farm_events',
+              tr.msgFarmEvents,
+              importance: Importance.high,
+              visibility: NotificationVisibility.private,
+              styleInformation: style,
+              actions: [
                 AndroidNotificationAction(
-                  'review',
-                  tr.msgCollectDefects,
+                  'open',
+                  tr.msgPrinter,
                   showsUserInterface: true,
                 ),
-            ],
+                if (canReview(p))
+                  AndroidNotificationAction(
+                    'review',
+                    tr.msgCollectDefects,
+                    showsUserInterface: true,
+                  ),
+              ],
+            ),
           ),
-        ),
-      );
-    }
+        );
+        return true;
+      },
+    );
+    if (delivered && complete) lastSignature = summary;
   } catch (_) {
     /* Notification failures must not block printer refresh. */
   } finally {
     reporting = false;
   }
+}
+
+// Keep the last print event through a disconnect. A device coming back with
+// the same completed job must not trigger a second collection alert.
+Future<bool> notifyPrinters(
+  List<Json> rows,
+  Json current, {
+  required bool enabled,
+  required int eta,
+  required bool offline,
+  required Future<bool> Function(Json) show,
+  required Future<void> Function() persist,
+}) async {
+  var complete = true;
+  for (final p in rows) {
+    final id = p['id'].toString();
+    final link = 'offline:$id';
+    final disconnected = p['connected'] != true;
+    final known = current.containsKey(id) || current.containsKey(link);
+    final key = disconnected ? link : id;
+    final kind = operatorEvent(p, eta, offline, strings: signatureMessages);
+    final signature = disconnected
+        ? true
+        : kind == null
+        ? ''
+        : jsonEncode([kind, p['current_archive_id'], p['subtask_name']]);
+    final pending =
+        enabled && known && kind != null && current[key] != signature;
+    if (pending) {
+      try {
+        if (!await show(p)) return false;
+      } catch (_) {
+        complete = false;
+        continue;
+      }
+    }
+    if (!disconnected) current.remove(link);
+    current[key] = signature;
+    // Persist each successful delivery before fetching the next photo.
+    if (pending) await persist();
+  }
+  await persist();
+  return complete;
 }

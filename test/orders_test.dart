@@ -10,6 +10,7 @@ class _Farm extends Fake implements BamDude {
   String token = 'a' * 64;
   int held = 60;
   int? reserved = 4;
+  String name = "Корпуси";
   bool timedOut = false;
   bool toStock = false;
   final writes = <(String, Json)>[];
@@ -17,7 +18,7 @@ class _Farm extends Fake implements BamDude {
   final fresh = ValueNotifier(true);
   Json get order => {
     'id': 2,
-    'name': 'Корпуси',
+    'name': name,
     'code': 'OR-2',
     'stage': 'printing',
     'status': 'active',
@@ -202,6 +203,15 @@ Future<void> box(WidgetTester t) async {
 }
 
 void main() {
+  testWidgets('stale order reloads before entering a recount', (t) async {
+    final api = await _show(t);
+    api.name = 'Оновлене замовлення';
+    await tap(t, 'Перерахувати деталі');
+    expect(find.text(changed.message), findsOneWidget);
+    expect(find.text(api.name), findsOneWidget);
+    expect(api.reads.where((p) => p.endsWith('/recount')), isEmpty);
+    expect(api.writes, isEmpty);
+  });
   testWidgets('a change in free-stock reservations blocks the recount', (
     t,
   ) async {

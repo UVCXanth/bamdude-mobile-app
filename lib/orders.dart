@@ -665,11 +665,25 @@ class _OrdersPageState extends State<OrdersPage> {
   }
 
   bool opening = false;
-  Future<Json?> readForEdit(String url) async {
+  Future<Json?> readForEdit(String url, {Json? order}) async {
     if (opening || !widget.fresh.value) return null;
     opening = true;
     final before = data;
     try {
+      if (order != null) {
+        final latest = await widget.api.readPath(path);
+        if (!mounted ||
+            before != data ||
+            !widget.fresh.value ||
+            !ModalRoute.of(context)!.isCurrent) {
+          return null;
+        }
+        if (!const DeepCollectionEquality().equals(order, latest)) {
+          notice(changed.message);
+          reload();
+          return null;
+        }
+      }
       final snapshot = await widget.api.readPath(url) as Json;
       if (mounted &&
           ModalRoute.of(context)!.isCurrent &&
@@ -741,7 +755,7 @@ class _OrdersPageState extends State<OrdersPage> {
 
   Future<void> recount(Json order, Json line) async {
     final url = '$path/lines/${line['id']}/recount';
-    final state = await readForEdit(url);
+    final state = await readForEdit(url, order: order);
     if (state == null || !mounted) return;
     final parts = asRows(state['parts']);
     if (state['blocked'] != null ||

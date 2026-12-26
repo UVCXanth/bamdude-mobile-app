@@ -287,7 +287,8 @@ class _ObjectsState extends State<_Objects> with WidgetsBindingObserver {
   String? message;
   bool busy = false;
   int epoch = 0;
-  static final changed = FarmError(tr.msgPrintChangedReopenTheObjectList, 409);
+  static FarmError get changed =>
+      FarmError(tr.msgPrintChangedReopenTheObjectList, 409);
   @override
   void initState() {
     super.initState();
