@@ -88,6 +88,13 @@ class _LiveFarmState extends State<LiveFarm> with WidgetsBindingObserver {
   DateTime? last, listed;
   bool loading = false, active = true, writing = false;
   bool reviewing = false;
+  final reviewReady = ValueNotifier<bool?>(false);
+  final pageKey = GlobalKey();
+  bool refreshPending = false, relistPending = false;
+  int statusRevision = 0;
+  String? storageWarning;
+  // Called when either the REST snapshot or a live event changes the open plate.
+  void Function()? checkReview;
   int generation = 0;
   String? error, notice;
   final fresh = ValueNotifier(false);
@@ -233,6 +240,7 @@ class _LiveFarmState extends State<LiveFarm> with WidgetsBindingObserver {
       return;
     }
     requested.value = null;
+    if (target.owner != widget.api.sessionId) return;
     final p = rows.firstWhereOrNull((p) => p['id'] == target.id);
     if (p == null) return;
     if (target.review && canReview(p)) {
@@ -296,13 +304,21 @@ class _LiveFarmState extends State<LiveFarm> with WidgetsBindingObserver {
       pending.clear();
       return;
     }
+    bool jobChanged = false;
     for (final pair in rows.indexed) {
       final before = pair.$2;
       final patch = pending[before['id']];
-      if (patch != null) rows[pair.$1] = mergeStatus(before, patch);
+      if (patch != null) {
+        final after = mergeStatus(before, patch);
+        rows[pair.$1] = after;
+        if (!sameJob(before, after)) jobChanged = true;
+      }
     }
     pending.clear();
+    if (jobChanged) statusRevision++;
+    checkReview?.call();
     syncDetail();
+    if (jobChanged) unawaited(refresh());
     setState(() => last = DateTime.now());
     if (fresh.value) unawaited(report(widget.api, rows.toList()));
   }
@@ -372,6 +388,7 @@ class _LiveFarmState extends State<LiveFarm> with WidgetsBindingObserver {
     stopEvents();
     selected.dispose();
     timer?.cancel();
+    reviewReady.dispose();
     fresh.dispose();
     super.dispose();
   }
@@ -391,8 +408,14 @@ class _LiveFarmState extends State<LiveFarm> with WidgetsBindingObserver {
   }
 
   Future<void> refresh({bool reload = false}) async {
-    if (!mounted || !active || loading) return;
+    if (!mounted || !active) return;
+    if (loading) {
+      refreshPending = true;
+      relistPending = relistPending || reload;
+      return;
+    }
     timer?.cancel();
+    final revision = statusRevision;
     final run = generation;
     setState(() => loading = true);
     try {
@@ -405,8 +428,13 @@ class _LiveFarmState extends State<LiveFarm> with WidgetsBindingObserver {
       }
       final data = await widget.api.statuses(ids);
       if (!mounted || run != generation) return;
-      await widget.save(widget.api);
-      if (!mounted || run != generation) return;
+      try {
+        await widget.save(widget.api);
+        storageWarning = null;
+      } catch (_) {
+        storageWarning = tr.sessionStorageError;
+      }
+      if (!mounted || run != generation || revision != statusRevision) return;
       rows = data..sort((a, b) => compareNatural(a['name'], b['name']));
       error = rows.isEmpty ? tr.msgNoAvailablePrinters : null;
       if (rows.length != ids.length) {
@@ -418,6 +446,7 @@ class _LiveFarmState extends State<LiveFarm> with WidgetsBindingObserver {
       }
       last = DateTime.now();
       fresh.value = error == null;
+      checkReview?.call();
       syncDetail();
       if (fresh.value) {
         unawaited(listen(run));
@@ -430,6 +459,7 @@ class _LiveFarmState extends State<LiveFarm> with WidgetsBindingObserver {
       if (!rows.any((p) => groupOf(p) == filter)) filter = null;
     } catch (e) {
       if (!mounted || run != generation) return;
+      if (revision != statusRevision) return;
       error = explain(e);
       fresh.value = false;
       syncDetail();
@@ -438,9 +468,12 @@ class _LiveFarmState extends State<LiveFarm> with WidgetsBindingObserver {
       if (mounted) {
         setState(() => loading = false);
         if (active) {
+          final again = refreshPending || run != generation;
+          final relist = relistPending;
+          refreshPending = relistPending = false;
           timer = Timer(
-            Duration(seconds: run == generation ? widget.interval : 0),
-            refresh,
+            again ? Duration.zero : Duration(seconds: widget.interval),
+            () => refresh(reload: relist),
           );
         }
       }
@@ -450,12 +483,11 @@ class _LiveFarmState extends State<LiveFarm> with WidgetsBindingObserver {
   Future<void> review(Json row) async {
     if (writing || !fresh.value || !active) return;
     final id = row['id'] as int;
-    final run = generation;
-    bool stillReady() =>
+    var run = generation;
+    bool samePlate() =>
         mounted &&
         active &&
         fresh.value &&
-        run == generation &&
         rows.any(
           (r) =>
               r['id'] == id &&
@@ -463,6 +495,7 @@ class _LiveFarmState extends State<LiveFarm> with WidgetsBindingObserver {
               r['connector_identity'] == row['connector_identity'] &&
               canReview(r),
         );
+    bool stillReady() => samePlate() && run == generation;
     setState(() {
       writing = true;
       notice = null;
@@ -477,35 +510,101 @@ class _LiveFarmState extends State<LiveFarm> with WidgetsBindingObserver {
       }
       if (!mounted) return;
       setState(() => reviewing = true);
-      final result = await showModalBottomSheet<({List<int>? counts})>(
-        context: context,
-        isScrollControlled: true,
-        useSafeArea: true,
-        builder: (ctx) => SafeArea(
-          child: ValueListenableBuilder(
-            valueListenable: fresh,
-            builder: (_, ok, _) {
-              if (!ok || !stillReady()) {
-                return Padding(
-                  padding: EdgeInsets.all(32),
-                  child: Text(tr.msgStatusChangedCloseAndReopenThePrint),
-                );
-              }
-              return Review(
-                name: row['name'],
-                print: p,
-                live: true,
-                onClose: () => Navigator.pop(ctx),
-                onConfirm: (v) {
-                  if (ModalRoute.of(ctx)?.isCurrent == true && stillReady()) {
-                    Navigator.pop(ctx, (counts: v));
-                  }
-                },
-              );
-            },
-          ),
-        ),
-      );
+      var recheck = false;
+      var checking = false;
+      var invalidated = false;
+      int checks = 0;
+      reviewReady.value = true;
+      void verify() async {
+        if (!mounted || !reviewing || invalidated) return;
+        if (!fresh.value) {
+          checks++;
+          checking = false;
+          recheck = true;
+          reviewReady.value = false;
+          return;
+        }
+        if (!samePlate()) {
+          invalidated = true;
+          reviewReady.value = null;
+          return;
+        }
+        if (!recheck || checking) return;
+        checking = true;
+        final attempt = ++checks;
+        try {
+          final latest = await widget.api.waiting(id);
+          if (!mounted ||
+              !reviewing ||
+              attempt != checks ||
+              invalidated ||
+              !samePlate()) {
+            return;
+          }
+          invalidated = !p.matches(latest);
+          if (!invalidated) run = generation;
+          recheck = false;
+          reviewReady.value = invalidated ? null : true;
+        } catch (_) {
+          // Keep the draft locked and retry on the next fresh snapshot.
+        } finally {
+          if (attempt == checks) checking = false;
+        }
+      }
+
+      checkReview = verify;
+      fresh.addListener(verify);
+      final result =
+          await showModalBottomSheet<({List<int>? counts})>(
+            context: context,
+            isScrollControlled: true,
+            useSafeArea: true,
+            builder: (ctx) => SafeArea(
+              child: ValueListenableBuilder(
+                valueListenable: reviewReady,
+                builder: (_, ok, child) => Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (ok != true)
+                      Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Text(
+                          invalidated
+                              ? tr.msgStatusChangedCloseAndReopenThePrint
+                              : tr.resumeDraft,
+                        ),
+                      ),
+                    Flexible(
+                      child: Visibility(
+                        visible: ok == true,
+                        maintainState: true,
+                        child: child!,
+                      ),
+                    ),
+                  ],
+                ),
+                child: Review(
+                  name: row['name'],
+                  print: p,
+                  live: true,
+                  onClose: () => Navigator.pop(ctx),
+                  onConfirm: (v) {
+                    if (ModalRoute.of(ctx)?.isCurrent == true &&
+                        reviewReady.value == true &&
+                        stillReady()) {
+                      Navigator.pop(ctx, (counts: v));
+                    } else {
+                      reviewReady.value = false;
+                    }
+                  },
+                ),
+              ),
+            ),
+          ).whenComplete(() {
+            checks++;
+            checkReview = null;
+            fresh.removeListener(verify);
+          });
       if (result == null || !mounted) return;
       setState(() => reviewing = false);
       if (!stillReady()) throw FarmError(tr.msgRefreshFarmStatus);
@@ -535,6 +634,7 @@ class _LiveFarmState extends State<LiveFarm> with WidgetsBindingObserver {
           writing = false;
           reviewing = false;
         });
+        statusRevision++;
         await refresh();
       }
     }
@@ -760,28 +860,31 @@ class _LiveFarmState extends State<LiveFarm> with WidgetsBindingObserver {
       tr.msgMore264,
     ];
     final wide = width >= 740;
-    final page = switch (tab) {
-      1 => QueuePage(
-        widget.api,
-        fresh.value ? rows : [],
-        details,
-        () => refresh(reload: true),
-      ),
-      2 => SafeArea(
-        child: Padding(
-          padding: EdgeInsets.only(bottom: glass && !wide ? 84 : 0),
-          child: CameraWall(
-            api: widget.api,
-            rows: rows,
-            fresh: fresh,
-            openPrinter: details,
+    final page = KeyedSubtree(
+      key: pageKey,
+      child: switch (tab) {
+        1 => QueuePage(
+          widget.api,
+          fresh.value ? rows : [],
+          details,
+          () => refresh(reload: true),
+        ),
+        2 => SafeArea(
+          child: Padding(
+            padding: EdgeInsets.only(bottom: glass && !wide ? 84 : 0),
+            child: CameraWall(
+              api: widget.api,
+              rows: rows,
+              fresh: fresh,
+              openPrinter: details,
+            ),
           ),
         ),
-      ),
-      3 => OrdersPage(api: widget.api, fresh: fresh),
-      4 => more(),
-      _ => overview(context),
-    };
+        3 => OrdersPage(api: widget.api, fresh: fresh),
+        4 => more(),
+        _ => overview(context),
+      },
+    );
     void select(int i) {
       if (!writing) setState(() => tab = i);
     }
@@ -1055,6 +1158,13 @@ class _LiveFarmState extends State<LiveFarm> with WidgetsBindingObserver {
                               ),
                             ),
                           ),
+                        if (storageWarning != null)
+                          ListTile(
+                            title: Text(
+                              storageWarning!,
+                              style: const TextStyle(color: amber),
+                            ),
+                          ),
                         if (notice != null)
                           Card(
                             child: ListTile(
@@ -1296,6 +1406,9 @@ Json mergeStatus(Json original, Json event) {
       result['gcode_file'] != original['gcode_file']) {
     result['current_archive_id'] = null;
     result['cover_url'] = null;
+  }
+  if (event.containsKey('current_archive_id')) {
+    result['current_archive_id'] = event['current_archive_id'];
   }
   return result;
 }

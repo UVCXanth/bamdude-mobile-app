@@ -43,7 +43,11 @@ class _QueuePageState extends State<QueuePage> {
   }
 
   void reload() {
-    if (mounted) setState(() => data = widget.api.board());
+    if (mounted) {
+      setState(() {
+        data = widget.api.board();
+      });
+    }
   }
 
   Future<void> execute(
@@ -52,7 +56,15 @@ class _QueuePageState extends State<QueuePage> {
     Future<String?> Function(Active) act, {
     bool danger = false,
   }) async {
-    if (await perform(context, title, detail, act, danger: danger) && mounted) {
+    if (await perform(
+          context,
+          title,
+          detail,
+          act,
+          danger: danger,
+          onFailure: (_) => reload(),
+        ) &&
+        mounted) {
       reload();
       await widget.refresh();
     }

@@ -412,7 +412,7 @@
   "msgManualStart": "Manual start",
   "msgWaitForApproval": "Wait for approval",
   "msgPrintingMayStartImmediately": "Printing may start immediately",
-  "msgBamDudeSelectsTheModelAndFeedSpool": "BamDude selects the model and feed. Spool levels have not been checked.",
+  "msgBamDudeSelectsTheModelAndFeedSpool": "BamDude chooses a printer. Spool levels have not been checked.",
   "msgUseAMS": "Use AMS",
   "msgDifferentProfile": "Different profile",
   "msgQueuePcs": "Queue · {v0} pcs",
@@ -1617,5 +1617,16 @@
   "msgQueueStatusUnknown": "Queue status unknown",
   "msgCameraSnapshot": "Camera snapshot",
   "msgNoFrame": "No frame",
-  "msgLoading": "Loading…"
+  "msgLoading": "Loading…",
+  "sessionStorageError": "Could not save session changes on this device. Check your storage before closing the app.",
+  "queueAccepted": "Added to",
+  "queueRejected": "Rejected",
+  "queueUnsent": "Not sent",
+  "queueUncertain": "Check queue before retrying",
+  "queueRetryHint": "Only unconfirmed targets need checking. Successful targets are deselected.",
+  "autoFeed": "Automatic feed selection (AMS allowed)",
+  "externalOnly": "External spool only",
+  "checkUnknownProfile": "Printer model unverified. Check the file and destination before sending.",
+  "profileConflict": "The embedded profile differs from the sliced model. Check the file before sending.",
+  "resumeDraft": "Checking the plate. Your counts are kept until you close this form."
 }

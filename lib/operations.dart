@@ -67,15 +67,43 @@ bool sliced(Json meta, Json plate) =>
     plate['index'] is int &&
     ((plate['print_time_seconds'] ?? 0) > 0 ||
         (plate['total_layers'] ?? 0) > 0);
+String _model(Object? name) => (name ?? '')
+    .toString()
+    .trim()
+    .toLowerCase()
+    .replaceFirst(RegExp(r'^bambu\s*lab\s*'), '')
+    .replaceFirst(RegExp(r'\s+[0-9]+[.,][0-9]+\s*(?:mm\s*)?nozzle.*$'), '')
+    .replaceAll(' ', '')
+    .replaceFirst(RegExp(r'^a1m$'), 'a1mini')
+    .replaceFirst(RegExp(r'^x1carbon$'), 'x1c');
+
+String? embeddedModel(Json source) {
+  final model = _model(source['embedded_printer']);
+  // User-defined preset names are not necessarily printer models.
+  return RegExp(r'^(?:a1mini|a1|p1[ps]|p2s|x1[ce]?|h2[ds]|h2c)$')
+          .hasMatch(model)
+      ? model
+      : null;
+}
+
+bool profileConflict(Json source) {
+  final embedded = embeddedModel(source);
+  final sliced = _model(source['sliced_for_model']);
+  return embedded != null && sliced.isNotEmpty && sliced != embedded;
+}
+
+String profileModel(Json source) => _model(source['sliced_for_model']).isEmpty
+    ? embeddedModel(source) ?? ''
+    : _model(source['sliced_for_model']);
 bool matchesModel(Json source, Json queue) {
-  String clean(dynamic v) => (v ?? '')
-      .toString()
-      .toLowerCase()
-      .replaceAll('bambu lab', '')
-      .replaceAll(' ', '')
-      .replaceFirst(RegExp(r'^a1m$'), 'a1mini');
-  final model = clean(source['sliced_for_model']);
-  return model.isEmpty || model == clean(queue['printer_model']);
+  final model = profileModel(source);
+  return !profileConflict(source) &&
+      (model.isEmpty || model == _model(queue['printer_model']));
+}
+
+class DispatchFailure extends FarmError {
+  final Set<int> deselect;
+  DispatchFailure(super.message, this.deselect);
 }
 
 String sourceName(Json a) =>
@@ -392,10 +420,13 @@ extension Operations on BamDude {
         },
       );
     }
-    final after = await assignments(id);
-    if (after[(unit, slot)]?[key] != spool?['id']) {
-      throw FarmError(tr.msgAssignmentUnconfirmedRefreshInventory);
+    try {
+      final after = await assignments(id);
+      if (after[(unit, slot)]?[key] == spool?['id']) return;
+    } catch (_) {
+      // The write completed. The inventory read cannot confirm its outcome.
     }
+    throw FarmError(tr.msgAssignmentUnconfirmedRefreshInventory);
   }
 
   Future<List<Json>> libraryFolders() async =>
@@ -447,15 +478,27 @@ extension Operations on BamDude {
       throw changed;
     }
     final meta = await plates(lib, id);
-    if (targets.any((q) => !matchesModel(file, q)) ||
+    final profile = {
+      ...file,
+      ...now,
+      'embedded_printer': meta['embedded_printer'],
+    };
+    if (profileConflict(profile) ||
+        (file.containsKey('embedded_printer') &&
+            file['embedded_printer'] != meta['embedded_printer']) ||
+        targets.any((q) => !matchesModel(profile, q)) ||
         !asRows(meta['plates'])
             .any((e) => e['index'] == plate && sliced(meta, e))) {
       throw changed;
     }
-    int done = 0;
+    String name(Json q) => q['printer_name']?.toString() ?? tr.msgAutoQueue93;
+    final accepted = <Json>[];
     for (final q in targets.isEmpty ? <Json>[{}] : targets) {
+      var submitting = false;
       try {
         if (q.isNotEmpty) await checkQueue(q);
+        if (!active()) throw changed;
+        submitting = true;
         await _send(
           q.isEmpty ? 'auto-queue/' : 'queue/',
           active,
@@ -470,15 +513,31 @@ extension Operations on BamDude {
             'auto_off_after': false,
           },
         );
-        done++;
+        accepted.add(q);
       } catch (e) {
-        if (done == 0) rethrow;
-        throw FarmError(
-          tr.msgConfirmedQueuesOf(
-            (done).toString(),
-            (targets.length).toString(),
-            (explain(e)).toString(),
-          ),
+        final uncertain =
+            submitting &&
+            !(e is FarmError && e.status != null && e.status! < 500);
+        final rest = targets.skip(accepted.length + 1);
+        final state = !submitting
+            ? tr.queueUnsent
+            : uncertain
+            ? tr.queueUncertain
+            : tr.queueRejected;
+        throw DispatchFailure(
+          [
+            if (accepted.isNotEmpty)
+              '${tr.queueAccepted} · ${accepted.map(name).join(", ")}',
+            '$state · ${name(q)}',
+            if (rest.isNotEmpty)
+              '${tr.queueUnsent} · ${rest.map(name).join(", ")}',
+            explain(e),
+            if (accepted.isNotEmpty) tr.queueRetryHint,
+          ].join('\n'),
+          {
+            for (final a in accepted) a['id'] as int,
+            if (uncertain && q.isNotEmpty) q['id'] as int,
+          },
         );
       }
     }

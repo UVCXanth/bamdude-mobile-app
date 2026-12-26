@@ -153,10 +153,9 @@ class _PrinterPageState extends State<PrinterPage> {
     }
     if (descriptions == null &&
         (widget.printer.value?['hms_errors'] as List?)?.isNotEmpty == true) {
-      descriptions = {};
       try {
         final data = await widget.api.hms(id);
-        if (mounted) setState(() => descriptions = data);
+        if (mounted && run == epoch) setState(() => descriptions = data);
       } catch (_) {
         /* A code remains usable when no catalogue is available. */
       }

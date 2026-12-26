@@ -45,7 +45,9 @@ class _StockPageState extends State<StockPage> {
   String filter = '';
   bool get picking => widget.printer != null;
   late bool free = picking;
-  void reload() => setState(() => data = widget.api.inventory());
+  void reload() => setState(() {
+    data = widget.api.inventory();
+  });
   @override
   void dispose() {
     input.dispose();
@@ -136,6 +138,9 @@ class _StockPageState extends State<StockPage> {
           label: label,
         );
         return tr.msgAssignmentVerified;
+      },
+      onFailure: (_) {
+        if (mounted) reload();
       },
     );
     if (sent && mounted) Navigator.pop(context, true);

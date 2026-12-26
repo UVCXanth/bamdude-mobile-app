@@ -14,6 +14,8 @@ class Review extends StatefulWidget {
     this.onClose,
     this.header,
     this.onSkip,
+    this.draft,
+    this.onDraft,
   });
   final String name;
   final bool live;
@@ -22,18 +24,22 @@ class Review extends StatefulWidget {
   final VoidCallback? onClose;
   final Widget? header;
   final VoidCallback? onSkip;
+  final List<int>? draft;
+  final ValueChanged<List<int>?>? onDraft;
   @override
   State<Review> createState() => _ReviewState();
 }
 
 class _ReviewState extends State<Review> {
-  late final counts = widget.print.initial;
-  bool checked = false;
+  late final counts = widget.draft?.toList() ?? widget.print.initial;
+  late bool checked = widget.draft != null;
+  void saveDraft() => widget.onDraft?.call(checked ? counts.toList() : null);
   void markAll(bool bad) => setState(() {
     checked = true;
     for (var i = 0; i < counts.length; i++) {
       counts[i] = bad ? widget.print.limit(i) : 0;
     }
+    saveDraft();
   });
   @override
   Widget build(BuildContext context) {
@@ -93,6 +99,7 @@ class _ReviewState extends State<Review> {
                         : () => setState(() {
                             checked = true;
                             counts[i]--;
+                            saveDraft();
                           }),
                     icon: const Icon(Icons.remove_circle_outline),
                   ),
@@ -111,6 +118,7 @@ class _ReviewState extends State<Review> {
                         : () => setState(() {
                             checked = true;
                             counts[i]++;
+                            saveDraft();
                           }),
                     icon: const Icon(Icons.add_circle_outline),
                   ),
@@ -134,6 +142,7 @@ class _ReviewState extends State<Review> {
                     onPressed: () => setState(() {
                       checked = false;
                       counts.setAll(0, p.initial);
+                      saveDraft();
                     }),
                     child: Text(tr.msgUngraded276),
                   ),

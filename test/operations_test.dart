@@ -7,6 +7,7 @@ import 'package:bamdude_mobile/bamdude.dart';
 import 'package:bamdude_mobile/catalog.dart';
 import 'package:bamdude_mobile/main.dart';
 import 'package:bamdude_mobile/live.dart';
+import 'package:bamdude_mobile/language.dart';
 import 'package:bamdude_mobile/queue_page.dart';
 import 'package:bamdude_mobile/stock.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -21,6 +22,8 @@ class _Headers extends Fake implements HttpHeaders {
 
 class _Response extends Stream<List<int>> implements HttpClientResponse {
   _Response(this.result);
+  @override
+  final cookies = <Cookie>[];
   final Object result;
   @override
   final int statusCode = 200;
@@ -47,6 +50,8 @@ class _Request extends Fake implements HttpClientRequest {
   Json body = {};
   @override
   final headers = _Headers();
+  @override
+  final cookies = <Cookie>[];
   @override
   set followRedirects(bool v) {}
   @override
@@ -102,6 +107,9 @@ class _Client extends Fake implements HttpClient {
   set idleTimeout(Duration d) {}
   @override
   set findProxy(String Function(Uri)? v) {}
+  bool failReadback = false, lostResponse = false;
+  int? refuseQueue;
+  int unauthenticatedReads = 0;
   final writes = <(String, String, Json)>[];
   final reads = <Uri>[];
   bool foldersOnly = false;
@@ -111,9 +119,18 @@ class _Client extends Fake implements HttpClient {
   Future<HttpClientRequest> openUrl(String method, Uri url) async {
     final path = url.path.replaceFirst('/api/v1/', '');
     return _Request((body) {
+      if (path == 'auth/refresh') return {'access_token': 'fresh'};
       if (path == 'auth/ws-token') throw const FarmError('REST only');
       if (method == 'GET') reads.add(url);
+      if (method == 'GET' && unauthenticatedReads > 0) {
+        unauthenticatedReads--;
+        throw const FarmError('expired', 401);
+      }
       if (method != 'GET') {
+        if (refuseQueue != null && body['queue_id'] == refuseQueue) {
+          if (lostResponse) throw TimeoutException('no reply');
+          throw const FarmError('Mock rejected', 409);
+        }
         writes.add((method, path, body));
         if (path == 'inventory/assignments') assigned = true;
         if (path == 'auto-queue/rebalance') {
@@ -128,7 +145,12 @@ class _Client extends Fake implements HttpClient {
       }
       return switch (path) {
         'queues/' => qs,
-        'printers/' => [printer],
+        'printers/' => [
+          {...printer, 'serial_number': 'ABC-test'},
+        ],
+        'hms/descriptions' => {'descriptions': <String, dynamic>{}},
+        'inventory/assignments' when failReadback && assigned =>
+          throw TimeoutException('readback'),
         'archives/' => {
           'data': [file],
           'meta': {'total': 1, 'last_page': 1},
@@ -218,6 +240,98 @@ void main() {
       createHttpClient: (_) => http,
     );
   });
+  test('Partial dispatch names both printers and excludes accepted jobs from retry', () async {
+    http.refuseQueue = 2;
+    try {
+      await api.enqueue(file, false, 1, qs, 3, true, false, () => true);
+      fail('expected refusal');
+    } on DispatchFailure catch (e) {
+      expect(e.message, contains('A1Mini-10'));
+      expect(e.message, contains('A1Mini-2'));
+      expect(e.deselect, {10});
+      expect(http.writes.map((w) => w.$3['queue_id']), [10]);
+    }
+  });
+  test(
+    'An expired adopted token can rotate once without retrying writes',
+    () async {
+      http.unauthenticatedReads = 2;
+      var sync = 0;
+      api
+        ..access = 'old'
+        ..refresh = 'old-refresh'
+        ..key = ''
+        ..synchronizeRenewal = (renew) async {
+          if (++sync == 1) {
+            api.access = 'adopted';
+            api.refresh = 'adopted-refresh';
+          } else {
+            await renew();
+          }
+        };
+      await api.queues();
+      expect(sync, 2);
+      expect(api.access, 'fresh');
+      expect(http.writes, isEmpty);
+    },
+  );
+  testWidgets('Auto feed stays explicit and independent of manual selection', (
+    t,
+  ) async {
+    await t.binding.setSurfaceSize(const Size(430, 900));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    await t.pumpWidget(FarmApp(home: Dispatch(api, file, false)));
+    await t.pumpAndSettle();
+    Future<void> toggle(String label) async {
+      await t.ensureVisible(find.text(label));
+      await t.tap(find.text(label));
+      await t.pumpAndSettle();
+    }
+
+    bool value(String label) => t
+        .widget<SwitchListTile>(find.widgetWithText(SwitchListTile, label))
+        .value;
+    expect(value(tr.msgUseAMS), false);
+    await toggle(tr.msgAutoQueue93);
+    expect(value(tr.autoFeed), true);
+    await toggle(tr.autoFeed);
+    await toggle(tr.msgAutoQueue93);
+    await toggle(tr.msgUseAMS);
+    await toggle(tr.msgAutoQueue93);
+    expect(value(tr.autoFeed), false);
+    expect(http.writes, isEmpty);
+  });
+  testWidgets(
+    'Queue confirmation survives crossing the navigation breakpoint',
+    (t) async {
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await t.binding.setSurfaceSize(const Size(400, 820));
+      addTearDown(() => t.binding.setSurfaceSize(null));
+      await t.pumpWidget(
+        FarmApp(
+          home: LiveFarm(
+            api: api,
+            interval: 20,
+            save: (_) async {},
+            disconnect: () async {},
+            onInterval: (_) {},
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      await t.tap(find.byType(NavigationDestination).at(1));
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip(tr.msgRemove));
+      await t.pumpAndSettle();
+      await t.binding.setSurfaceSize(const Size(900, 600));
+      await t.pumpAndSettle();
+      expect(http.writes, isEmpty);
+      await t.tap(find.text(tr.msgConfirm));
+      await t.pumpAndSettle();
+      expect(http.writes.single.$1, 'DELETE');
+      await t.pumpWidget(const SizedBox());
+    },
+  );
   for (final size in [const Size(360, 780), const Size(1024, 768)]) {
     testWidgets('A root containing only folders opens at $size', (t) async {
       http.foldersOnly = true;
@@ -413,6 +527,45 @@ void main() {
     expect(http.writes.map((e) => e.$3['queue_id']), [10, 2, null]);
     expect(http.writes.map((e) => e.$3['quantity']), [3, 3, 2]);
     expect(http.writes.every((e) => e.$3['manual_start'] == true), isTrue);
+  });
+  test('A missing response excludes both pending verification and accepted printers from retry', () async {
+    http.refuseQueue = 2;
+    http.lostResponse = true;
+    try {
+      await api.enqueue(file, false, 1, qs, 1, true, false, () => true);
+      fail('expected timeout');
+    } on DispatchFailure catch (e) {
+      expect(e.message, contains(tr.queueUncertain));
+      expect(e.deselect, {10, 2});
+      expect(http.writes.length, 1);
+    }
+  });
+  test(
+    'A completed assignment with failed readback is not sent twice',
+    () async {
+      http.failReadback = true;
+      await expectLater(
+        api.setSlot(printer, 255, 0, null, spool, false, () => true),
+        throwsA(
+          isA<FarmError>().having(
+            (e) => e.message,
+            'message',
+            tr.msgAssignmentUnconfirmedRefreshInventory,
+          ),
+        ),
+      );
+      expect(http.writes.length, 1);
+    },
+  );
+  test('HMS catalogue follows the selected language', () async {
+    final initial = language.value;
+    addTearDown(() => language.value = initial);
+    await api.printers();
+    for (final lang in ['en', 'uk']) {
+      language.value = Locale(lang);
+      await api.hms(2);
+      expect(http.reads.last.queryParameters['lang'], lang);
+    }
   });
   test('Assignment reads back and rejects reuse', () async {
     await api.setSlot(printer, 255, 0, null, spool, false, () => true);

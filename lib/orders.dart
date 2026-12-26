@@ -1011,6 +1011,9 @@ class _OrdersPageState extends State<OrdersPage> {
           return tr.msgOutcomeUnknownCheckHistoryBeforeRetrying;
         }
       },
+      onFailure: (_) {
+        if (mounted) reload();
+      },
     );
     if (sent && mounted) reload();
   }

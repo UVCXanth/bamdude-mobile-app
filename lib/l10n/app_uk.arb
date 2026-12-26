@@ -169,7 +169,7 @@
   "msgManualStart": "Ручний старт",
   "msgWaitForApproval": "Чекати на дозвіл",
   "msgPrintingMayStartImmediately": "Можливий негайний друк",
-  "msgBamDudeSelectsTheModelAndFeedSpool": "Модель і подачу визначає BamDude. Залишок котушок не перевірено.",
+  "msgBamDudeSelectsTheModelAndFeedSpool": "BamDude обирає принтер. Залишки на котушках не перевірено.",
   "msgUseAMS": "Використовувати AMS",
   "msgDifferentProfile": "Інший профіль",
   "msgQueuePcs": "У чергу · {v0} шт",
@@ -551,5 +551,16 @@
   "msgQueueStatusUnknown": "Стан черги невідомий",
   "msgCameraSnapshot": "Знімок камери",
   "msgNoFrame": "Немає кадру",
-  "msgLoading": "Завантаження…"
+  "msgLoading": "Завантаження…",
+  "sessionStorageError": "Не вдалося зберегти зміни сеансу на пристрої. Перевірте сховище перед закриттям застосунку.",
+  "queueAccepted": "Додано до черг",
+  "queueRejected": "Відхилено",
+  "queueUnsent": "Не надіслано",
+  "queueUncertain": "Перевірте чергу перед повтором",
+  "queueRetryHint": "Додані черги знято з вибору. Перед повтором перевірте непідтверджені черги.",
+  "autoFeed": "Автоматичний вибір подачі з підтримкою AMS",
+  "externalOnly": "Лише зовнішня котушка",
+  "checkUnknownProfile": "Модель принтера не перевірено. Звірте файл і принтер перед надсиланням.",
+  "profileConflict": "Вбудований профіль відрізняється від моделі нарізки. Перевірте файл перед надсиланням.",
+  "resumeDraft": "Звіряємо стіл. Введені дані зберігаються до закриття форми."
 }

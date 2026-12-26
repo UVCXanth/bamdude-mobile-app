@@ -11,6 +11,7 @@ Future<bool> perform(
   String text,
   Future<String?> Function(Active) run, {
   bool danger = false,
+  void Function(Object)? onFailure,
 }) async {
   var busy = false;
   String? message;
@@ -46,12 +47,15 @@ Future<bool> perform(
                           ModalRoute.of(ctx)!.isCurrent &&
                           WidgetsBinding.instance.lifecycleState ==
                               AppLifecycleState.resumed;
+                      var success = false;
                       try {
                         message = await run(active) ?? tr.msgRequestAccepted;
+                        success = true;
                       } catch (e) {
+                        onFailure?.call(e);
                         message = explain(e);
                       }
-                      if (ctx.mounted) Navigator.pop(ctx, true);
+                      if (ctx.mounted) Navigator.pop(ctx, success);
                     },
               child: Text(busy ? tr.msgPleaseWait : tr.msgConfirm),
             ),

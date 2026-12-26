@@ -9,7 +9,10 @@ import 'package:home_widget/home_widget.dart';
 import 'package:workmanager/workmanager.dart';
 
 import 'bamdude.dart';
-import 'connect.dart' show vault, sessionKey;
+import 'session.dart';
+
+import 'package:synchronized/global_lock.dart';
+
 import 'printer.dart' show hmsCode;
 
 const task = 'farmStatus',
@@ -21,10 +24,20 @@ const task = 'farmStatus',
     glassKey = 'farm.glass',
     bgKey = 'farm.background';
 final notifications = FlutterLocalNotificationsPlugin();
-final requested = ValueNotifier<({int id, bool review})?>(null);
+const ownerKey = 'farm.alertOwner';
+final _alertsLock = GlobalLock('bamdude_mobile_alerts_v1');
+final requested = ValueNotifier<({int id, String owner, bool review})?>(null);
 void handleTap(NotificationResponse r) {
-  final id = int.tryParse(r.payload ?? '');
-  if (id != null) requested.value = (id: id, review: r.actionId == 'review');
+  final parts = r.payload?.split(':');
+  if (parts == null || parts.length != 2) return;
+  final id = int.tryParse(parts.last);
+  if (id != null) {
+    requested.value = (
+      id: id,
+      owner: parts.first,
+      review: r.actionId == 'review',
+    );
+  }
 }
 
 Future<void> setupNotifications() async {
@@ -56,17 +69,22 @@ void background() {
     await restoreLanguage();
     BamDude? api;
     try {
-      final saved = await vault.read(key: sessionKey);
-      if (saved == null || await vault.read(key: bgKey) != 'true') return true;
-      final session = jsonDecode(saved) as Json;
+      final session = await readSession();
+      if (session == null ||
+          session['id'] == null ||
+          await vault.read(key: bgKey) != 'true') {
+        return true;
+      }
       if (serverUrl(session['server']).scheme != 'https') return true;
       api = BamDude(session['server'])
         ..key = session['key']
-        ..access = session['access'];
+        ..access = session['access']
+        ..refresh = session['refresh'];
+      bindSession(api, session['id']);
       final ids = await api.printers();
       final rows = await api.statuses(ids);
       if (rows.length == ids.length &&
-          await vault.read(key: sessionKey) == saved &&
+          (await readSession())?['id'] == api.sessionId &&
           await vault.read(key: bgKey) == 'true') {
         await setupNotifications();
         await report(api, rows);
@@ -74,6 +92,9 @@ void background() {
     } catch (_) {
       /* Leave the last successful timestamp visible. */
     } finally {
+      try {
+        await api?.retrySessionWrite?.call();
+      } catch (_) {}
       api?.close();
     }
     return true;
@@ -112,25 +133,52 @@ Future<void> configureAlerts(bool enabled, bool photos, bool bg) async {
   if (!enabled) await notifications.cancelAll();
 }
 
+Future<void> prepareAlerts(String id, {bool restoring = false}) async {
+  if (!Platform.isAndroid) return;
+  await _alertsLock.synchronized(() async {
+    final owner = await vault.read(key: ownerKey);
+    if (owner == id) return;
+    // Retain preferences on upgrade, but never reuse an unscoped event history.
+    await _clearAndroid(keepSettings: restoring && owner == null);
+    await vault.write(key: ownerKey, value: id);
+  });
+}
+
 Future<void> clearAndroid() async {
   if (!Platform.isAndroid) return;
+  await _alertsLock.synchronized(() => _clearAndroid());
+}
+
+Future<void> _clearAndroid({bool keepSettings = false}) async {
   requested.value = null;
   lastSignature = null;
   for (final k in [
-    bgKey,
-    alertKey,
-    photoKey,
-    readyKey,
-    etaKey,
-    offlineKey,
+    ownerKey,
+    if (!keepSettings) ...[
+      bgKey,
+      alertKey,
+      photoKey,
+      readyKey,
+      etaKey,
+      offlineKey,
+    ],
     'events',
   ]) {
     await vault.delete(key: k);
   }
-  await Workmanager().cancelByUniqueName(task);
-  await notifications.cancelAll();
-  await HomeWidget.saveWidgetData<String>('summary', tr.msgOpenApp);
-  await HomeWidget.updateWidget(androidName: 'FarmWidget');
+  // Revocation above is required. A missing plugin must not block sign-in.
+  if (!keepSettings) {
+    try {
+      await Workmanager().cancelByUniqueName(task);
+    } catch (_) {}
+  }
+  try {
+    await notifications.cancelAll();
+  } catch (_) {}
+  try {
+    await HomeWidget.saveWidgetData<String>('summary', tr.msgOpenApp);
+    await HomeWidget.updateWidget(androidName: 'FarmWidget');
+  } catch (_) {}
 }
 
 String? event(Json p, {AppLocalizations? strings}) {
@@ -154,6 +202,20 @@ String? event(Json p, {AppLocalizations? strings}) {
   return null;
 }
 
+String alertBody(Json p) {
+  final codes = <String>{
+    for (final e in asRows(p['hms_errors'] ?? []))
+      if ((e['full_code'] ?? '') != '')
+        e['full_code'].toString()
+      else
+        hmsCode(e),
+  };
+  return [
+    p['subtask_name'] ?? tr.msgCheckPrinterStatus,
+    if (codes.isNotEmpty) "HMS ${(codes.toList()..sort()).join(', ')}",
+  ].join(' · ');
+}
+
 bool reporting = false;
 String? operatorEvent(
   Json p,
@@ -174,10 +236,30 @@ String? operatorEvent(
 
 String? lastSignature;
 Future<void> report(BamDude api, List<Json> rows) async {
-  if (!Platform.isAndroid || reporting || rows.isEmpty) return;
+  if (!Platform.isAndroid ||
+      reporting ||
+      rows.isEmpty ||
+      api.sessionId == null) {
+    return;
+  }
+  reporting = true;
+  try {
+    await _alertsLock.synchronized(() async {
+      if (await vault.read(key: ownerKey) != api.sessionId) return;
+      await _report(api, rows);
+    }, timeout: const Duration(seconds: 15));
+  } catch (_) {
+    // Retry at the next refresh.
+  } finally {
+    reporting = false;
+  }
+}
+
+Future<void> _report(BamDude api, List<Json> rows) async {
   final stamp = DateTime.now().toString().substring(5, 16);
   final summary = jsonEncode([
     stamp,
+    api.sessionId,
     language.value.languageCode,
     for (final p in rows)
       [
@@ -194,7 +276,6 @@ Future<void> report(BamDude api, List<Json> rows) async {
   ]);
   if (lastSignature == summary) return;
   lastSignature = null;
-  reporting = true;
   try {
     final current = Map<String, dynamic>.from(
       jsonDecode(await vault.read(key: 'events') ?? '{}'),
@@ -305,8 +386,8 @@ Future<void> report(BamDude api, List<Json> rows) async {
         await notifications.show(
           id: p['id'],
           title: '${p["name"]} · $title',
-          body: p['subtask_name'] ?? tr.msgCheckPrinterStatus,
-          payload: '${p["id"]}',
+          body: alertBody(p),
+          payload: '${api.sessionId}:${p["id"]}',
           notificationDetails: NotificationDetails(
             android: AndroidNotificationDetails(
               'farm_events',
@@ -336,8 +417,6 @@ Future<void> report(BamDude api, List<Json> rows) async {
     if (delivered && complete) lastSignature = summary;
   } catch (_) {
     /* Notification failures must not block printer refresh. */
-  } finally {
-    reporting = false;
   }
 }
 
@@ -360,13 +439,45 @@ Future<bool> notifyPrinters(
     final known = current.containsKey(id) || current.containsKey(link);
     final key = disconnected ? link : id;
     final kind = operatorEvent(p, eta, offline, strings: signatureMessages);
+    final codes = <String>{
+      for (final e in asRows(p['hms_errors'] ?? []))
+        if ((e['full_code'] ?? '') != '')
+          e['full_code'].toString()
+        else
+          hmsCode(e),
+    };
+    final old = current[key];
+    final previous = old is String && old.startsWith('[')
+        ? jsonDecode(old) as List
+        : const [];
+    final sameName = previous.length >= 3 && previous[2] == p['subtask_name'];
+    final archive = p['current_archive_id'];
+    final sameJob =
+        sameName &&
+        (previous[1] == null || archive == null || previous[1] == archive);
+    final sameKind = sameJob && previous[0] == kind;
+    final newCode = codes
+        .difference(
+          previous.length > 3
+              ? (previous[3] as List).cast<String>().toSet()
+              : <String>{},
+        )
+        .isNotEmpty;
     final signature = disconnected
         ? true
         : kind == null
         ? ''
-        : jsonEncode([kind, p['current_archive_id'], p['subtask_name']]);
+        : jsonEncode([
+            kind,
+            archive ?? (sameJob ? previous[1] : null),
+            p['subtask_name'],
+            codes.toList()..sort(),
+          ]);
     final pending =
-        enabled && known && kind != null && current[key] != signature;
+        enabled &&
+        known &&
+        kind != null &&
+        (disconnected ? old != true : !sameKind || newCode);
     if (pending) {
       try {
         if (!await show(p)) return false;

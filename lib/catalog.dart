@@ -496,7 +496,15 @@ class _DispatchState extends State<Dispatch> {
   final chosen = <int>{};
   int copies = 1;
   int? index;
-  bool manual = true, auto = false, ams = false;
+  bool manual = true, auto = false, ams = false, autoAms = true;
+  String? failure;
+  final scroll = ScrollController();
+  @override
+  void dispose() {
+    scroll.dispose();
+    super.dispose();
+  }
+
   late Future<(Json, List<Json>, List<Json>?)> data = read();
   Future<(Json, List<Json>, List<Json>?)> read() async {
     final meta = await widget.api.plates(widget.lib, widget.file['id']);
@@ -535,6 +543,12 @@ class _DispatchState extends State<Dispatch> {
         }
         if (!s.hasData) return const Center(child: CircularProgressIndicator());
         final (meta, queues, links) = s.data!;
+        final profile = {
+          ...widget.file,
+          'embedded_printer': meta['embedded_printer'],
+        };
+        final conflict = profileConflict(profile);
+        final unknown = profileModel(profile).isEmpty;
         final plates = asRows(meta['plates']);
         final plate =
             plates.firstWhereOrNull((e) => e['index'] == index) ??
@@ -571,6 +585,7 @@ class _DispatchState extends State<Dispatch> {
             children: [
               Expanded(
                 child: ListView(
+                  controller: scroll,
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   children: [
                     Text(
@@ -581,6 +596,21 @@ class _DispatchState extends State<Dispatch> {
                       '${meta["embedded_printer"] ?? widget.file["sliced_for_model"] ?? tr.msgUnknownProfile}',
                       style: const TextStyle(color: mint),
                     ),
+                    if (conflict || unknown)
+                      Text(
+                        conflict ? tr.profileConflict : tr.checkUnknownProfile,
+                        style: const TextStyle(color: amber),
+                      ),
+                    if (failure != null)
+                      Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Text(
+                            failure!,
+                            style: const TextStyle(color: amber),
+                          ),
+                        ),
+                      ),
                     if (plates.length > 1)
                       Wrap(
                         spacing: 8,
@@ -648,12 +678,19 @@ class _DispatchState extends State<Dispatch> {
                           manual = true;
                         }),
                       ),
-                      if (auto)
+                      if (auto) ...[
                         Text(
                           tr.msgBamDudeSelectsTheModelAndFeedSpool,
-                          style: TextStyle(color: amber),
-                        )
-                      else ...[
+                          style: const TextStyle(color: amber),
+                        ),
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(tr.autoFeed),
+                          subtitle: autoAms ? null : Text(tr.externalOnly),
+                          value: autoAms,
+                          onChanged: (v) => setState(() => autoAms = v),
+                        ),
+                      ] else ...[
                         SwitchListTile(
                           contentPadding: EdgeInsets.zero,
                           title: Text(tr.msgUseAMS),
@@ -664,7 +701,7 @@ class _DispatchState extends State<Dispatch> {
                           CheckboxListTile(
                             contentPadding: EdgeInsets.zero,
                             value: chosen.contains(q['id']),
-                            onChanged: !matchesModel(widget.file, q)
+                            onChanged: !matchesModel(profile, q)
                                 ? null
                                 : (v) => setState(() {
                                     if (v == true) {
@@ -675,7 +712,7 @@ class _DispatchState extends State<Dispatch> {
                                   }),
                             title: Text(q['printer_name']),
                             subtitle: Text(
-                              '${q["printer_model"] ?? ""} · ${matchesModel(widget.file, q) ? supply(q) : tr.msgDifferentProfile}',
+                              '${q["printer_model"] ?? ""} · ${matchesModel(profile, q) ? supply(q) : tr.msgDifferentProfile}',
                               style: TextStyle(
                                 color: warning(q) != null ? amber : dim,
                               ),
@@ -692,7 +729,7 @@ class _DispatchState extends State<Dispatch> {
                   child: FilledButton.icon(
                     icon: const Icon(Icons.playlist_add),
                     label: Text(tr.msgQueuePcs((total).toString())),
-                    onPressed: total < 1
+                    onPressed: total < 1 || conflict
                         ? null
                         : () async {
                             final text = [
@@ -709,7 +746,11 @@ class _DispatchState extends State<Dispatch> {
                                 ...selected.map(
                                   (q) => '${q["printer_name"]} · ${supply(q)}',
                                 ),
-                              if (!auto) ams ? 'AMS' : tr.msgExternalSpool,
+                              if (unknown) tr.checkUnknownProfile,
+                              if (auto)
+                                autoAms ? tr.autoFeed : tr.externalOnly
+                              else
+                                ams ? 'AMS' : tr.msgExternalSpool,
                               manual
                                   ? tr.msgManualStart
                                   : tr.msgPrintingMayStartImmediately175,
@@ -721,18 +762,34 @@ class _DispatchState extends State<Dispatch> {
                               text,
                               (active) async {
                                 await widget.api.enqueue(
-                                  widget.file,
+                                  profile,
                                   widget.lib,
                                   plate['index'],
                                   selected,
                                   copies,
                                   manual,
-                                  ams,
+                                  auto ? autoAms : ams,
                                   active,
                                 );
                                 return tr.msgAddedToQueuePcs(
                                   (total).toString(),
                                 );
+                              },
+                              onFailure: (e) {
+                                if (!mounted) return;
+                                setState(() {
+                                  failure = explain(e);
+                                  if (e is DispatchFailure) {
+                                    chosen.removeAll(e.deselect);
+                                  }
+                                });
+                                WidgetsBinding.instance.addPostFrameCallback((
+                                  _,
+                                ) {
+                                  if (mounted && scroll.hasClients) {
+                                    scroll.jumpTo(0);
+                                  }
+                                });
                               },
                               danger: !manual,
                             );

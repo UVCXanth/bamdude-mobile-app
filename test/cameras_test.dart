@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:bamdude_mobile/bamdude.dart';
 import 'package:bamdude_mobile/cameras.dart';
+import 'package:bamdude_mobile/language.dart';
 import 'package:bamdude_mobile/main.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -89,6 +90,7 @@ Future<void> _wall(
   _Api api,
   ValueNotifier<bool> fresh, {
   int n = 1,
+  String? state,
   double width = 360,
   ValueChanged<Json>? open,
 }) async {
@@ -101,7 +103,9 @@ Future<void> _wall(
       home: Scaffold(
         body: CameraWall(
           api: api,
-          rows: [for (var i = 1; i <= n; i++) row(i)],
+          rows: [
+            for (var i = 1; i <= n; i++) {...row(i), 'state': ?state},
+          ],
           fresh: fresh,
           openPrinter: open ?? (_) {},
         ),
@@ -112,6 +116,13 @@ Future<void> _wall(
 }
 
 void main() {
+  for (final state in ['ERROR', 'FAILED']) {
+    testWidgets('Camera wall marks $state as failed', (t) async {
+      await _wall(t, _Api(), ValueNotifier(true), state: state);
+      expect(t.widget<Text>(find.text(tr.msgFailed)).style?.color, amber);
+      await t.pumpWidget(const SizedBox());
+    });
+  }
   for (final width in [320.0, 820.0, 1100.0]) {
     testWidgets('Camera wall bounds polling and pages at $width', (t) async {
       final api = _Api();

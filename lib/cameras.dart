@@ -146,7 +146,7 @@ class _CameraWallState extends State<CameraWall> {
         : switch (p['state']) {
             'PAUSE' => tr.msgPause,
             'RUNNING' => tr.msgPrinting111,
-            'FAILED' || 'message' => tr.msgFailed,
+            'FAILED' || 'ERROR' => tr.msgFailed,
             'IDLE' => tr.msgWaiting,
             'FINISH' => tr.msgCompleted,
             _ => tr.msgOther,
@@ -155,7 +155,7 @@ class _CameraWallState extends State<CameraWall> {
         ? dim
         : p['state'] == 'RUNNING'
         ? mint
-        : ['PAUSE', 'FAILED', 'message'].contains(p['state'])
+        : ['PAUSE', 'FAILED', 'ERROR'].contains(p['state'])
         ? amber
         : dim;
     return Material(

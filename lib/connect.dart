@@ -2,7 +2,9 @@ import 'language.dart';
 
 import 'dart:convert';
 
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'session.dart';
+export 'session.dart' show vault, sessionKey;
+
 import 'package:material_ui/material_ui.dart';
 
 import 'bamdude.dart';
@@ -11,8 +13,6 @@ import 'alerts.dart';
 import 'main.dart' show Farm, mint, amber, dim;
 
 const defaultUrl = String.fromEnvironment('FARM_URL');
-const vault = FlutterSecureStorage();
-const sessionKey = 'bamdude.session.v1';
 
 class Connect extends StatefulWidget {
   const Connect({super.key});
@@ -50,9 +50,12 @@ class _ConnectState extends State<Connect> {
 
   Future<void> restore() async {
     try {
-      final saved = await vault.read(key: sessionKey);
-      if (saved == null || !mounted) return;
-      final s = jsonDecode(saved) as Json;
+      final s = await restoreSession();
+      if (!mounted) return;
+      if (s == null) {
+        await clearAndroid();
+        return;
+      }
       address.text = s['server'];
       interval = s['interval'] as int;
       trust = s['trust'] == true;
@@ -60,6 +63,9 @@ class _ConnectState extends State<Connect> {
         ..access = s['access']
         ..key = s['key']
         ..refresh = s['refresh'];
+      bindSession(live!, s['id']);
+      savedInterval = interval;
+      await prepareAlerts(s['id'], restoring: true);
       apiKey = live!.key.isNotEmpty;
       confirmNetwork = http;
     } catch (_) {
@@ -71,20 +77,44 @@ class _ConnectState extends State<Connect> {
     }
   }
 
-  String? saved;
+  int? savedInterval;
   Future<void> store(BamDude api) async {
-    if (!remember) return;
-    final data = jsonEncode({
-      'server': api.server.origin,
-      'key': api.key,
-      'access': api.access,
-      'refresh': api.refresh,
-      'interval': interval,
-      'trust': trust,
+    await api.retrySessionWrite?.call();
+    if (!remember || savedInterval == interval) return;
+    final seconds = interval;
+    await withSessionLock(() async {
+      final saved = await readSession();
+      if (saved == null || saved['id'] != api.sessionId) throw changed;
+      saved['interval'] = seconds;
+      await vault.write(key: sessionKey, value: jsonEncode(saved));
+      savedInterval = seconds;
     });
-    if (saved == data) return;
-    await vault.write(key: sessionKey, value: data);
-    saved = data;
+  }
+
+  Future<void> startSession(BamDude api) async {
+    final id = newSessionId();
+    api.sessionId = id;
+    await prepareAlerts(id);
+    if (!remember) {
+      await forgetSession();
+      return;
+    }
+    await withSessionLock(
+      () => vault.write(
+        key: sessionKey,
+        value: jsonEncode({
+          'id': id,
+          'server': api.server.origin,
+          'key': api.key,
+          'access': api.access,
+          'refresh': api.refresh,
+          'interval': interval,
+          'trust': trust,
+        }),
+      ),
+    );
+    savedInterval = interval;
+    bindSession(api, id);
   }
 
   Future<void> signIn() async {
@@ -136,7 +166,7 @@ class _ConnectState extends State<Connect> {
         throw FarmError(tr.msgNoPrintersAvailableCheckPermissions);
       }
       if (!mounted) return;
-      await store(api);
+      await startSession(api);
       if (!mounted) return;
       live = api;
       secret.clear();
@@ -157,10 +187,10 @@ class _ConnectState extends State<Connect> {
       busy = true;
       error = null;
       trust = false;
-      saved = null;
+      savedInterval = null;
     });
     try {
-      await vault.delete(key: sessionKey);
+      await forgetSession();
       await clearAndroid();
     } catch (_) {
       error = tr.msgCouldNotRemoveTheLocalSessionClear;
@@ -211,11 +241,11 @@ class _ConnectState extends State<Connect> {
                         live = null;
                         confirmNetwork = false;
                         trust = false;
-                        saved = null;
+                        savedInterval = null;
                         busy = true;
                       });
                       try {
-                        await vault.delete(key: sessionKey);
+                        await forgetSession();
                         await clearAndroid();
                       } catch (_) {
                         error = tr.msgCouldNotDeleteSessionClearAppData;

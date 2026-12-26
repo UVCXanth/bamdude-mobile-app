@@ -1,4 +1,8 @@
 import 'dart:io';
+import 'dart:isolate';
+
+import 'package:bamdude_mobile/session.dart';
+
 import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
@@ -139,8 +143,20 @@ class Demo extends BamDude {
   }
 }
 
+Future<(DateTime, DateTime)> holdSession() => withSessionLock(() async {
+  final start = DateTime.now();
+  await Future<void>.delayed(const Duration(milliseconds: 350));
+  return (start, DateTime.now());
+});
+
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  testWidgets('Android serializes session writes across isolates', (t) async {
+    if (!Platform.isAndroid) return;
+    final spans = await Future.wait([Isolate.run(holdSession), holdSession()]);
+    spans.sort((a, b) => a.$1.compareTo(b.$1));
+    expect(spans.last.$1.isBefore(spans.first.$2), isFalse);
+  });
   testWidgets('Operator walkthrough on an isolated farm', (t) async {
     const english = bool.fromEnvironment('DEMO_EN');
     language.value = const Locale(english ? 'en' : 'uk');

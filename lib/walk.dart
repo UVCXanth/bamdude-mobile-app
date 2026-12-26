@@ -110,7 +110,9 @@ class _WalkPageState extends State<WalkPage> {
   final skipped = <Json>[];
   final warnings = <String>[];
   WaitingPrint? plate;
+  ({int id, WaitingPrint print, List<int> counts})? draft;
   String? error;
+  int loadEpoch = 0;
   bool sending = false, stale = false;
   Future<Uint8List>? photo;
   Future<String>? next;
@@ -141,7 +143,9 @@ class _WalkPageState extends State<WalkPage> {
       },
     );
     if (sent && mounted && !done && row['id'] == id) {
-      setState(() => queue = readQueue(id));
+      setState(() {
+        queue = readQueue(id);
+      });
     }
   }
 
@@ -169,7 +173,10 @@ class _WalkPageState extends State<WalkPage> {
   }
 
   void onFresh() {
-    if (!widget.fresh.value) stale = true;
+    if (!widget.fresh.value) {
+      loadEpoch++;
+      stale = true;
+    }
     setState(() {});
   }
 
@@ -200,17 +207,18 @@ class _WalkPageState extends State<WalkPage> {
   }
 
   Future<void> load() async {
+    final epoch = ++loadEpoch;
     setState(() {
       plate = null;
       photo = null;
       error = null;
       stale = !widget.fresh.value;
     });
-    while (valid) {
+    while (valid && loadEpoch == epoch) {
       final id = row['id'] as int;
       try {
         final current = (await widget.api.statuses([id])).singleOrNull;
-        if (!valid) return;
+        if (!valid || epoch != loadEpoch || id != row['id']) return;
         if (!matches(current)) {
           if (current == null || current['connected'] != true) {
             throw FarmError(tr.msgPrinterDisconnected534);
@@ -220,12 +228,13 @@ class _WalkPageState extends State<WalkPage> {
           continue;
         }
         final w = await widget.api.waiting(id);
-        if (!valid) return;
+        if (!valid || epoch != loadEpoch || id != row['id']) return;
         if (w.gateToken == null ||
             (row['current_archive_id'] != null &&
                 row['current_archive_id'] != w.archiveId)) {
           throw changed;
         }
+        if (draft?.id != id || draft?.print.matches(w) != true) draft = null;
         setState(() {
           plate = w;
           next = upcoming(row);
@@ -233,7 +242,7 @@ class _WalkPageState extends State<WalkPage> {
         });
         return;
       } catch (e) {
-        if (mounted) setState(() => error = explain(e));
+        if (mounted && epoch == loadEpoch) setState(() => error = explain(e));
         return;
       }
     }
@@ -242,6 +251,7 @@ class _WalkPageState extends State<WalkPage> {
 
   void skip() {
     if (sending || done) return;
+    draft = null;
     skipped.add(row);
     index++;
     load();
@@ -267,6 +277,7 @@ class _WalkPageState extends State<WalkPage> {
           tr.msgCheckInventory((name).toString(), (refused).toString()),
         );
       }
+      draft = null;
       cleared++;
       if (counts == null) {
         ungraded++;
@@ -426,6 +437,12 @@ class _WalkPageState extends State<WalkPage> {
                         name: row['name'],
                         print: w,
                         live: true,
+                        draft: draft?.counts,
+                        onDraft: (v) {
+                          draft = v == null
+                              ? null
+                              : (id: row['id'] as int, print: w, counts: v);
+                        },
                         onConfirm: submit,
                         onSkip: skip,
                         header: Column(

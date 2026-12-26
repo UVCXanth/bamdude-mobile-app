@@ -57,7 +57,11 @@ class BamDude {
     ..connectionTimeout = const Duration(seconds: 6)
     ..idleTimeout = const Duration(seconds: 18);
   String key = '', access = '', refresh = '';
+  String? sessionId;
+  Future<void> Function(Future<void> Function() renew)? synchronizeRenewal;
   Future<void>? _renewing;
+  int _rotations = 0;
+  Future<void> Function()? retrySessionWrite;
   BamDude(String url, {bool trustLan = false}) : server = serverUrl(url) {
     _http.findProxy = (_) => 'DIRECT';
     if (server.scheme == 'http') {
@@ -179,6 +183,7 @@ class BamDude {
   Future<void> _renew() async {
     final data = await _call('auth/refresh', body: {}, auth: false);
     access = data['access_token'] as String;
+    _rotations++;
   }
 
   Future<dynamic> _get(
@@ -191,15 +196,26 @@ class BamDude {
       image: image,
       identity: identity,
     ).timeout(Duration(seconds: image ? 20 : 14));
-    final sent = access;
-    try {
-      return await read();
-    } on FarmError catch (e) {
-      if (e.status != 401 || refresh.isEmpty || key.isNotEmpty) rethrow;
-      if (sent == access) {
-        await (_renewing ??= _renew().whenComplete(() => _renewing = null));
+    // The worker's newer token may itself have expired. Allow one adoption
+    // and one real rotation, exclusively on reads.
+    final initial = _rotations;
+    for (var attempt = 0; ; attempt++) {
+      final sent = access;
+      try {
+        return await read();
+      } on FarmError catch (e) {
+        if (e.status != 401 ||
+            refresh.isEmpty ||
+            key.isNotEmpty ||
+            attempt >= 2 ||
+            (initial != _rotations && sent == access)) {
+          rethrow;
+        }
+        if (sent == access) {
+          await (_renewing ??= (synchronizeRenewal?.call(_renew) ?? _renew())
+              .whenComplete(() => _renewing = null));
+        }
       }
-      return read();
     }
   }
 
@@ -296,7 +312,7 @@ class BamDude {
     final prefix = _prefixes[id];
     if (prefix == null) return {};
     final data = await _get(
-      'hms/descriptions?device=${Uri.encodeQueryComponent(prefix)}&lang=uk',
+      'hms/descriptions?device=${Uri.encodeQueryComponent(prefix)}&lang=${language.value.languageCode}',
     );
     return data['descriptions'] as Json;
   }
