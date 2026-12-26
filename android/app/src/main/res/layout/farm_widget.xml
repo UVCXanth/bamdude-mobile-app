@@ -1,0 +1,6 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+ android:id="@+id/farm" android:layout_width="match_parent" android:layout_height="match_parent"
+ android:orientation="vertical" android:gravity="center_vertical" android:padding="12dp" android:background="#161B20">
+ <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/widget_title" android:textSize="15sp" android:textStyle="bold" android:textColor="#65E2C4" />
+ <TextView android:id="@+id/summary" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/widget_open" android:textSize="15sp" android:textColor="#FFFFFF" />
+</LinearLayout>

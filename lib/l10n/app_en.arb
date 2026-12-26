@@ -1,0 +1,1621 @@
+{
+  "@@locale": "en",
+  "msgBack": "Back",
+  "msgRequestAccepted": "Request accepted",
+  "msgPleaseWait": "Please wait…",
+  "msgConfirm": "Confirm",
+  "msgRetry": "Retry",
+  "msgMin": "{v0} min",
+  "@msgMin": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgG": "{v0} g",
+  "@msgG": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgAllowNotificationsInAndroidSettings": "Allow notifications in Android settings.",
+  "msgSaveYourSignInForBackgroundUpdates": "Save your sign-in for background updates.",
+  "msgOpenApp": "Open app",
+  "msgOutOfFilament": "Out of filament",
+  "msgPrintError": "Print error",
+  "msgPrintPaused": "Print paused",
+  "msgPrintFinished": "Print finished",
+  "msgHMSAlert": "HMS alert",
+  "msgDisconnected": "Disconnected",
+  "msgFinishingInMin": "Finishing in ≤ {v0} min",
+  "@msgFinishingInMin": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgPrintingReadyAlertsUpdated": "Printing {v0} · Ready {v1} · Alerts {v2}\nUpdated {v3}",
+  "@msgPrintingReadyAlertsUpdated": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      },
+      "v1": {
+        "type": "String"
+      },
+      "v2": {
+        "type": "String"
+      },
+      "v3": {
+        "type": "String"
+      }
+    }
+  },
+  "msgTimeForARound": "Time for a round",
+  "msgReadyToCollect": "Ready to collect · {v0}",
+  "@msgReadyToCollect": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgFarmEvents": "Farm events",
+  "msgCheckPrinterStatus": "Check printer status",
+  "msgPrinter": "Printer",
+  "msgCollectDefects": "Collect / defects",
+  "msgTLSVerificationFailedCheckTheCertificateAnd": "TLS verification failed. Check the certificate and address.",
+  "msgRequestTimedOutCheckYourNetworkOr": "Request timed out. Check your network or VPN.",
+  "msgCannotReachTheServerCheckTheAddress": "Cannot reach the server. Check the address and network.",
+  "msgUnexpectedResponseCheckTheServerAndBamDude": "Unexpected response. Check the server and BamDude version.",
+  "msgEnterHttpOrHttpsFollowedByThe": "Enter http:// or https:// followed by the host and port, without a path.",
+  "msgConfirmLocalHTTPAccess": "Confirm local HTTP access.",
+  "msgHTTPRequiresAPrivateAddressUseHTTPS": "HTTP requires a private address. Use HTTPS over the internet.",
+  "msgInvalidAPIPath": "Invalid API path.",
+  "msgStatusChangedActionCancelled": "Status changed. Action cancelled.",
+  "msgSignInAgain": "Sign in again.",
+  "msgCheckYourCredentialsOrSignInAgain": "Check your credentials or sign in again.",
+  "msgYouDonTHavePermissionForThis": "You don’t have permission for this action.",
+  "msgBamDudeRejectedTheRequestCheckTheFile": "BamDude rejected the request. Check the file, slot or job status.",
+  "msgDataChangedOrTheRecordIsUnavailable": "Data changed or the record is unavailable. Refresh the farm.",
+  "msgTooManyRequestsTryAgainLater": "Too many requests. Try again later.",
+  "msgServerRedirectedTheRequestEnterTheFinal": "Server redirected the request. Enter the final URL.",
+  "msgServerErrorHTTP": "Server error · HTTP {v0}",
+  "@msgServerErrorHTTP": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgImageTooLarge": "Image too large.",
+  "msgFrameUnavailable": "Frame unavailable.",
+  "msgSpoolmanUnavailable": "Spoolman unavailable",
+  "msgStatusOrJobChangedRefreshThePrinter": "Status or job changed. Refresh the printer.",
+  "msgOutcomeUnknownCheckThePrinterBeforeContinuing": "Outcome unknown. Check the printer before continuing.",
+  "msgMissingWaitingPrintIDOpenBamDude": "Missing waiting print ID. Open BamDude.",
+  "msgDataChangedReopenThePrint": "Data changed. Reopen the print.",
+  "msgOutcomeUnknownCheckThePlateAndArchive": "Outcome unknown. Check the plate and archive before continuing.",
+  "msgCollectPrint": "Collect print",
+  "msgAddPlates": "Add plates",
+  "msgNoSDCard": "No SD card",
+  "msgCheckSDCard": "Check SD card",
+  "msgCheckFilament": "Check filament",
+  "msgManualStartRequired": "Manual start required",
+  "msgSensorInterlock": "Sensor interlock",
+  "msgCouldNotPowerOnPrinter": "Could not power on printer",
+  "msgInventoryUnavailable": "Inventory unavailable",
+  "msgOneExternalSpoolRequired": "One external spool required",
+  "msgCheckSpoolAssignment": "Check spool assignment",
+  "msgUnknownWeight": "Unknown weight",
+  "msgMissingJobWeights": "Missing job weights",
+  "msgMultipleMaterials": "Multiple materials",
+  "msgExcludesRemainingWorkOnTheCurrentPrint": "Excludes remaining work on the current print",
+  "msgLeftQueued": "Left {v0} · queued {v1}",
+  "@msgLeftQueued": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      },
+      "v1": {
+        "type": "String"
+      }
+    }
+  },
+  "msgShortByAtLeast": "Short by at least {v0}",
+  "@msgShortByAtLeast": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgEnoughFilamentForJobs": "Enough filament for {v0} jobs",
+  "@msgEnoughFilamentForJobs": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgNoEstimatedFinishTimes": "No estimated finish times",
+  "msgNextToFinish": "Next to finish · {v0}",
+  "@msgNextToFinish": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgWithin30Min": "Within 30 min · {v0}",
+  "@msgWithin30Min": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgRoundOrder": "Round order",
+  "msgStartRound": "Start round · {v0}",
+  "@msgStartRound": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgTasks": "Tasks",
+  "msgPlan": "Plan",
+  "msgFilament": "Filament",
+  "msgStatus": "Status",
+  "msgQueues": "Queues",
+  "msgJobs": "Jobs",
+  "msgInventory": "Inventory",
+  "msgOutOfStock": "out of stock",
+  "msgAutoQueue": "Auto queue · {v0}",
+  "@msgAutoQueue": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgCheckPrinter": "Check printer",
+  "msgPrintFailed": "Print failed",
+  "msgHMSError": "HMS error",
+  "msgPause": "Pause",
+  "msgQueuePaused": "Queue paused",
+  "msgOpenQueues": "Open queues",
+  "msgWithin30MinWithin1Hour": "Within 30 min · {v0}     Within 1 hour · {v1}",
+  "@msgWithin30MinWithin1Hour": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      },
+      "v1": {
+        "type": "String"
+      }
+    }
+  },
+  "msgMin88": "≈ {v0}  ·  {v1} min",
+  "@msgMin88": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      },
+      "v1": {
+        "type": "String"
+      }
+    }
+  },
+  "msgNext12Hours": "Next 12 hours",
+  "msgSomeJobsHaveNoEstimate": " Some jobs have no estimate.",
+  "msgAssumesImmediateCollectionAndStart": "Assumes immediate collection and start.{v0}",
+  "@msgAssumesImmediateCollectionAndStart": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgNoPlannedCompletionsInView": "No planned completions in view",
+  "msgAutoQueue93": "Auto queue",
+  "msgFromQueue": "From queue",
+  "msgBeforeTheNextShift": "Before the next shift",
+  "msgBasedOnAssignedJobWeightsExcludesThe": "Based on assigned job weights. Excludes the auto queue and current print. Check the slot and color on the printer.",
+  "msgNoVisibleQueuedJobs": "No visible queued jobs",
+  "msgShift": "Shift",
+  "msgSnapshotAtPullToRefresh": "Snapshot at {v0} · pull to refresh",
+  "@msgSnapshotAtPullToRefresh": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgPartialData": "Partial data · {v0}",
+  "@msgPartialData": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgNoOperatorTasks": "No operator tasks",
+  "msgPrinting": "Printing",
+  "msgResumeUpdates": "Resume updates",
+  "msgPauseUpdates": "Pause updates",
+  "msgPreviousPage": "Previous page",
+  "msgNextPage": "Next page",
+  "msgWaitingForFreshFarmData": "Waiting for fresh farm data",
+  "msgNoActiveJobs": "No active jobs",
+  "msgNoPrinters": "No printers",
+  "msgOffline": "Offline",
+  "msgPrinting111": "Printing",
+  "msgFailed": "Failed",
+  "msgWaiting": "Waiting",
+  "msgCompleted": "Completed",
+  "msgOther": "Other",
+  "msgUpdatesPaused": "Updates paused",
+  "msgCameraUnavailable": "Camera unavailable",
+  "msgSkip": "Skip",
+  "msgPrintChangedReopenTheObjectList": "Print changed. Reopen the object list.",
+  "msgObjectSkippingUnavailableForThisPlateCheck": "Object skipping unavailable for this plate. Check object labels in the slicer.",
+  "msgCouldNotIdentifyTheCurrentJobRefresh": "Could not identify the current job. Refresh the farm.",
+  "msgAtLeastTwoActiveObjectsAreRequired": "At least two active objects are required to skip one.",
+  "msgSkipObject": "Skip object #{v0}?",
+  "@msgSkipObject": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgCheckTheNumberOnThePrinterScreen": "{v0} · {v1}\n#{v2} · {v3}\n\nCheck the number on the printer screen. Other objects will keep printing. You cannot undo this action.",
+  "@msgCheckTheNumberOnThePrinterScreen": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      },
+      "v1": {
+        "type": "String"
+      },
+      "v2": {
+        "type": "String"
+      },
+      "v3": {
+        "type": "String"
+      }
+    }
+  },
+  "msgSkip125": "Skip #{v0}",
+  "@msgSkip125": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgPrinterConfirmedSkippingObject": "Printer confirmed skipping object #{v0}.",
+  "@msgPrinterConfirmedSkippingObject": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgCommandSentSkippingIsStillUnconfirmedCheck": "Command sent. Skipping #{v0} is still unconfirmed. Check the printer.",
+  "@msgCommandSentSkippingIsStillUnconfirmedCheck": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgNoImageAvailableCheckNumbersOnThe": "No image available. Check numbers on the printer.",
+  "msgObjects": "{v0} · Objects",
+  "@msgObjects": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgCheckingSkipStatus": "Checking skip status…",
+  "msgLoadingObjects": "Loading objects…",
+  "msgSkippedOf": "Skipped {v0} of {v1}",
+  "@msgSkippedOf": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      },
+      "v1": {
+        "type": "String"
+      }
+    }
+  },
+  "msgTopViewPinchToZoom": "Top view · Pinch to zoom",
+  "msgNoPreciseMapCheckIDsOnThe": "No precise map. Check IDs on the printer screen before choosing.",
+  "msgSelectOneObjectOnTheMapOr": "Select one object on the map or in the list. Verify its ID on the printer.",
+  "msgSkipped": "Skipped",
+  "msgCloseSearch": "Close search",
+  "msgUpOneLevel": "Up one level",
+  "msgFiles": "Files",
+  "msgRefresh": "Refresh",
+  "msgLibrary": "Library",
+  "msgArchive": "Archive",
+  "msgSearchEntireLibrary": "Search entire library",
+  "msgSearchArchive": "Search archive",
+  "msgSearch": "Search",
+  "msgClearSearch": "Clear search",
+  "msgFolderUnavailableBackToLibrary": "Folder unavailable · Back to library",
+  "msgSearch148": "Search “{v0}”",
+  "@msgSearch148": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgFolders": "Folders",
+  "msgRoot": "Root",
+  "msgNoResults": "No results",
+  "msgNoFilesInThisFolder": "No files in this folder",
+  "msgArchiveIsEmpty": "Archive is empty",
+  "msgFolderUnavailable": "Folder unavailable",
+  "msgShortByGGAvailable": "Short by {v0} g · {v1} g available",
+  "@msgShortByGGAvailable": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      },
+      "v1": {
+        "type": "String"
+      }
+    }
+  },
+  "msgAddToQueue": "Add to queue",
+  "msgRemainingWeightNotVerified": "Remaining weight not verified",
+  "msgExternalG": "External · {v0} g",
+  "@msgExternalG": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgUnknownProfile": "Unknown profile",
+  "msgPlate": "Plate {v0}",
+  "@msgPlate": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgNoConfirmedSliceSliceTheModelFirst": "No confirmed slice. Slice the model first.",
+  "msgCopiesPerQueue": "Copies per queue",
+  "msgFewer": "Fewer",
+  "msgMore": "More",
+  "msgGPerQueueExcludesEarlierJobs": "≈ {v0} g per queue · excludes earlier jobs",
+  "@msgGPerQueueExcludesEarlierJobs": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgManualStart": "Manual start",
+  "msgWaitForApproval": "Wait for approval",
+  "msgPrintingMayStartImmediately": "Printing may start immediately",
+  "msgBamDudeSelectsTheModelAndFeedSpool": "BamDude selects the model and feed. Spool levels have not been checked.",
+  "msgUseAMS": "Use AMS",
+  "msgDifferentProfile": "Different profile",
+  "msgQueuePcs": "Queue · {v0} pcs",
+  "@msgQueuePcs": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgPlate173": "Plate {v0} · {v1} × {v2} = {v3}",
+  "@msgPlate173": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      },
+      "v1": {
+        "type": "String"
+      },
+      "v2": {
+        "type": "String"
+      },
+      "v3": {
+        "type": "String"
+      }
+    }
+  },
+  "msgExternalSpool": "External spool",
+  "msgPrintingMayStartImmediately175": "Printing may start immediately!",
+  "msgCheckTheProfileNozzleMaterialAndEmpty": "Check the profile, nozzle, material and empty plates.",
+  "msgAddCopies": "Add {v0} copies?",
+  "@msgAddCopies": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgAddedToQueuePcs": "Added to queue · {v0} pcs",
+  "@msgAddedToQueuePcs": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgCouldNotRestoreSessionSignInAgain": "Could not restore session. Sign in again.",
+  "msgEnterYourAPIKey": "Enter your API key.",
+  "msgEnterYourUsernameAndPassword": "Enter your username and password.",
+  "msgNoPrintersAvailableCheckPermissions": "No printers available. Check permissions.",
+  "msgCouldNotRemoveTheLocalSessionClear": "Could not remove the local session. Clear app data.",
+  "msgSignedOutLocallyServerSignOutUnconfirmed": "Signed out locally. Server sign-out unconfirmed.",
+  "msgSavedHTTPSessionContinueOnlyOnA": "Saved HTTP session. Continue only on a trusted network or VPN.",
+  "msgTrustNetworkAndSignIn": "Trust network and sign in",
+  "msgCouldNotDeleteSessionClearAppData": "Could not delete session. Clear app data.",
+  "msgForgetSessionOnThisDevice": "Forget session on this device",
+  "msgConnectToFarm": "Connect to farm",
+  "msgVerifySignIn": "Verify sign-in",
+  "msgServerAddress": "Server address",
+  "msgITrustThisNetwork": "I trust this network",
+  "msgHTTPSendsCredentialsUnencryptedUseOnlyYour": "HTTP sends credentials unencrypted. Use only your home network or a private VPN.",
+  "msgAccount": "Account",
+  "msgAPIKey": "API key",
+  "msgUsername": "Username",
+  "msgPassword": "Password",
+  "msgRememberMe": "Remember me",
+  "msgVerificationCode": "Verification code",
+  "msgConnecting": "Connecting…",
+  "msgSignIn": "Sign in",
+  "msgExploreDemo": "Explore demo",
+  "msgGG": "{v0} g / {v1} g · {v2}%",
+  "@msgGG": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      },
+      "v1": {
+        "type": "String"
+      },
+      "v2": {
+        "type": "String"
+      }
+    }
+  },
+  "msgSlotEmpty": "Slot empty",
+  "msgNoData": "No data",
+  "msgUnknownWeight206": "unknown weight",
+  "msgEmptySlotSpoolAssigned": "Empty slot · spool assigned",
+  "msgSetupPending": "Setup pending",
+  "msgPrinter209": "Printer · {v0}",
+  "@msgPrinter209": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgAssignSpool": "Assign spool",
+  "msgSpoolInventory": "Spool {v0} · inventory",
+  "@msgSpoolInventory": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgForThisFarmOnlyScanInThe": "For this farm only. Scan in the app or write the address to an NFC tag as a URI.",
+  "msgUseAPrinterOrOrderLabelFrom": "Use a printer or order label from this farm",
+  "msgNFCUnavailableCheckAndroidSettings": "NFC unavailable. Check Android settings.",
+  "msgReadNFC": "Read NFC",
+  "msgScanQR": "Scan QR",
+  "msgHoldThePhoneNearTheTag": "Hold the phone near the tag",
+  "msgScanThePrinterOrOrderQRCode": "Scan the printer or order QR code",
+  "msgScanQR219": "Scan QR",
+  "msgReadNFC220": "Read NFC",
+  "msgLanguageChangedForThisSessionOnly": "Language changed for this session only.",
+  "msgReady": "Ready",
+  "msgAlerts": "Alerts",
+  "msgPrinting225": "Printing",
+  "msgIdle": "Idle",
+  "msgHMin": "{v0} h {v1} min",
+  "@msgHMin": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      },
+      "v1": {
+        "type": "String"
+      }
+    }
+  },
+  "msgThisOrderWillResetWhenYouClose": "This order will reset when you close the app.",
+  "msgPrinterUnavailable": "Printer unavailable",
+  "msgNoAvailablePrinters": "No available printers",
+  "msgReceivedOnlyOfStatuses": "Received only {v0} of {v1} statuses.",
+  "@msgReceivedOnlyOfStatuses": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      },
+      "v1": {
+        "type": "String"
+      }
+    }
+  },
+  "msgRefreshAndReopenThePrint": "Refresh and reopen the print.",
+  "msgMissingWaitingPrintIDCheckThePrint": "Missing waiting print ID. Check the print in BamDude.",
+  "msgStatusChangedCloseAndReopenThePrint": "Status changed. Close and reopen the print.",
+  "msgRefreshFarmStatus": "Refresh farm status.",
+  "msgUngraded": "ungraded",
+  "msgDefects": "defects {v0}",
+  "@msgDefects": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgPlateCleared": "{v0} · Plate cleared · {v1}",
+  "@msgPlateCleared": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      },
+      "v1": {
+        "type": "String"
+      }
+    }
+  },
+  "msgCheckInventoryManuallyUnadjustedItems": "\nCheck inventory manually. Unadjusted items: {v0}.",
+  "@msgCheckInventoryManuallyUnadjustedItems": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgSettings": "Settings",
+  "msgRefreshStatusEvery": "Refresh status every",
+  "msgS": "{v0} s",
+  "@msgS": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgGlassNavigation": "Glass navigation",
+  "msgLockScreenStatusUpdatesWhileTheApp": "Lock screen status. Updates while the app is open.",
+  "msgRequiresTheLiveActivityExtensionAndIOS": "Requires the Live Activity extension and iOS permission.",
+  "msgPrintNotifications": "Print notifications",
+  "msgNotifyOnCompletionPauseOrError": "Notify on completion, pause or error",
+  "msgReadyPlatesForARound": "Ready plates for a round",
+  "msgOff": "Off",
+  "msgAtLeastPlates": "At least {v0} plates",
+  "@msgAtLeastPlates": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgFinishingSoon": "Finishing soon",
+  "msgMinAhead": "{v0} min ahead",
+  "@msgMinAhead": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgPrinterDisconnected": "Printer disconnected",
+  "msgPhotoWithNotification": "Photo with notification",
+  "msgTakingASnapshotMayTurnOnThe": "Taking a snapshot may turn on the camera light.",
+  "msgBackgroundRefresh": "Background refresh",
+  "msgWidgetAndEvents15MinOrLonger": "Widget and events · 15 min or longer. Saved sign-in required.",
+  "msgBackgroundUpdatesRequireHTTPSTheWidgetAnd": "Background updates require HTTPS. The widget and events currently update while the app is open.",
+  "msgSave": "Save",
+  "msgSignOutOrSwitchServer": "Sign out or switch server",
+  "msgOverview": "Overview",
+  "msgCameras": "Cameras",
+  "msgOrders": "Orders",
+  "msgMore264": "More",
+  "msgPlanAndTasks": "Plan and tasks",
+  "msgScanTag": "Scan tag",
+  "msgPrinterQRCodes": "Printer QR codes",
+  "msgCollectionsThisSession": "Collections this session",
+  "msgNoNewEntries": "No new entries",
+  "msgFarm": "Farm",
+  "msgPrinters": "{v0} printers",
+  "@msgPrinters": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgStaleData": "Stale data. ",
+  "msgTryAgain": "Try again",
+  "msgNoPrintersShowAll": "No printers · Show all",
+  "msgCollectPrint275": "Collect print",
+  "msgUngraded276": "Ungraded",
+  "msgGoodDefects": "Good {v0} · Defects {v1}",
+  "@msgGoodDefects": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      },
+      "v1": {
+        "type": "String"
+      }
+    }
+  },
+  "msgBamDudeDEMO": "BamDude  ·  DEMO",
+  "msgOnline": "Online",
+  "msgPrintersPrintingReady": "{v0} printers  ·  {v1} printing  ·  {v2} ready",
+  "@msgPrintersPrintingReady": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      },
+      "v1": {
+        "type": "String"
+      },
+      "v2": {
+        "type": "String"
+      }
+    }
+  },
+  "msgCachedDataConfirmationUnavailable": "Cached data. Confirmation unavailable.",
+  "msgPcs": "{v0} · {v1} pcs",
+  "@msgPcs": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      },
+      "v1": {
+        "type": "String"
+      }
+    }
+  },
+  "msgPlateCleared283": "{v0} · Plate cleared",
+  "@msgPlateCleared283": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgRestartDemo": "Restart demo",
+  "msgAllPlatesChecked": "All plates checked",
+  "msgPausedOutOfFilament": "Paused · Out of filament",
+  "msgIdle287": "Idle",
+  "msgPrinting288": "Printing · {v0}%",
+  "@msgPrinting288": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgDataChangedRefreshTheListAndCheck": "Data changed. Refresh the list and check your selection.",
+  "msgJob": "Job #{v0}",
+  "@msgJob": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgActionDenied": "Action denied.",
+  "msgOutcomeUnknownCheckTheServerBeforeRetrying": "Outcome unknown. Check the server before retrying.",
+  "msgForecast": "Forecast",
+  "msgChangeUnconfirmedRefreshTheQueue": "Change unconfirmed. Refresh the queue.",
+  "msgProfileDoesNotMatchThePrinterModel": "Profile does not match the printer model.",
+  "msgNoPrinterAvailableTheJobRemainsIn": "No printer available. The job remains in the auto queue.",
+  "msgProcessed": "Processed {v0}. {v1}",
+  "@msgProcessed": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      },
+      "v1": {
+        "type": "String"
+      }
+    }
+  },
+  "msgReassignedSkipped": "Reassigned {v0} · skipped {v1}",
+  "@msgReassignedSkipped": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      },
+      "v1": {
+        "type": "String"
+      }
+    }
+  },
+  "msgCouldNotDetermineWhichInventoryIsAvailable": "Could not determine which inventory is available.",
+  "msgAssignmentUnconfirmedRefreshInventory": "Assignment unconfirmed. Refresh inventory.",
+  "msgConfirmedQueuesOf": "Confirmed queues: {v0} of {v1}. {v2}",
+  "@msgConfirmedQueuesOf": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      },
+      "v1": {
+        "type": "String"
+      },
+      "v2": {
+        "type": "String"
+      }
+    }
+  },
+  "msgItems": "Items",
+  "msgPrints": "Prints",
+  "msgHistory": "History",
+  "msgActive": "Active",
+  "msgCompleted306": "Completed",
+  "msgCancelled": "Cancelled",
+  "msgInspection": "Inspection",
+  "msgPreparation": "Preparation",
+  "msgDone": "Done",
+  "msgCancelled311": "Cancelled",
+  "msgForStock": "For stock",
+  "msgCustomer": "Customer #{v0}",
+  "@msgCustomer": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgDue": "due {v0}",
+  "@msgDue": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgCoveredOfRemaining": "Covered {v0} of {v1} · remaining {v2}",
+  "@msgCoveredOfRemaining": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      },
+      "v1": {
+        "type": "String"
+      },
+      "v2": {
+        "type": "String"
+      }
+    }
+  },
+  "msgPrintingQueued": "Printing {v0} · queued {v1}",
+  "@msgPrintingQueued": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      },
+      "v1": {
+        "type": "String"
+      }
+    }
+  },
+  "msgIssuedOf": "Issued {v0} of {v1}",
+  "@msgIssuedOf": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      },
+      "v1": {
+        "type": "String"
+      }
+    }
+  },
+  "msgAvailableToIssueOf": "Available to issue {v0} of {v1}",
+  "@msgAvailableToIssueOf": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      },
+      "v1": {
+        "type": "String"
+      }
+    }
+  },
+  "msgShortByForDispatch": "Short by {v0} for dispatch",
+  "@msgShortByForDispatch": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgHeld": "Held {v0}",
+  "@msgHeld": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgIssued": "Issued {v0}",
+  "@msgIssued": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgOrder": "Order #{v0}",
+  "@msgOrder": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgOrderQRCode": "Order QR code",
+  "msgDisconnectedReadOnly": "Disconnected · read only",
+  "msgCodeCustomerOrName": "Code, customer or name",
+  "msgClear": "Clear",
+  "msgNoOrders": "No orders",
+  "msgLatestEventsUpTo100": "Latest events · up to 100",
+  "msgNoEntries": "No entries",
+  "msgPage": "Page {v0}",
+  "@msgPage": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgNext": "Next",
+  "msgPrintedFromStockDefects": "Printed {v0} · from stock {v1} · defects {v2}",
+  "@msgPrintedFromStockDefects": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      },
+      "v1": {
+        "type": "String"
+      },
+      "v2": {
+        "type": "String"
+      }
+    }
+  },
+  "msgCoveredOf": "Covered {v0} of {v1}",
+  "@msgCoveredOf": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      },
+      "v1": {
+        "type": "String"
+      }
+    }
+  },
+  "msgHeldIssued": "Held {v0} · issued {v1}",
+  "@msgHeldIssued": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      },
+      "v1": {
+        "type": "String"
+      }
+    }
+  },
+  "msgUsableRequired": "{v0} · usable {v1} · required {v2}",
+  "@msgUsableRequired": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      },
+      "v1": {
+        "type": "String"
+      },
+      "v2": {
+        "type": "String"
+      }
+    }
+  },
+  "msgRemainingPrintingQueued": "Remaining {v0} · printing {v1} · queued {v2}",
+  "@msgRemainingPrintingQueued": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      },
+      "v1": {
+        "type": "String"
+      },
+      "v2": {
+        "type": "String"
+      }
+    }
+  },
+  "msgAdjustment": "Adjustment {v0}",
+  "@msgAdjustment": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgRecountParts": "Recount parts",
+  "msgReadyToReceive": "Ready to receive {v0}",
+  "@msgReadyToReceive": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgAssemble": "assemble {v0}",
+  "@msgAssemble": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgIssueUnavailable": "Issue unavailable",
+  "msgExtra": "Extra",
+  "msgHeldIssuedOf": "Held {v0} · issued {v1} of {v2}",
+  "@msgHeldIssuedOf": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      },
+      "v1": {
+        "type": "String"
+      },
+      "v2": {
+        "type": "String"
+      }
+    }
+  },
+  "msgRecipientASeparateDispatchNoteWillBe": "Recipient · {v0}\nA separate dispatch note will be created.",
+  "@msgRecipientASeparateDispatchNoteWillBe": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgConfirmOnlyTheQuantityYouPhysicallyChecked": "Confirm only the quantity you physically checked.",
+  "msgWaybill": "\nWaybill {v0}",
+  "@msgWaybill": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgPcs347": "{v0}\n{v1} {v2} pcs\n{v3}{v4}",
+  "@msgPcs347": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      },
+      "v1": {
+        "type": "String"
+      },
+      "v2": {
+        "type": "String"
+      },
+      "v3": {
+        "type": "String"
+      },
+      "v4": {
+        "type": "String"
+      }
+    }
+  },
+  "msgUpTo": "{v0} · up to {v1}",
+  "@msgUpTo": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      },
+      "v1": {
+        "type": "String"
+      }
+    }
+  },
+  "msgPcs349": "{v0} pcs",
+  "@msgPcs349": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgEditDefects": "Edit defects",
+  "msgDefects351": "Defects",
+  "msgEnterTheTotalDefectsForThisPrint": "{v0}\nEnter the total defects for this print. Exclude losses already recorded in a recount.",
+  "@msgEnterTheTotalDefectsForThisPrint": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgSharedPrintAcrossMultipleLinesCheckThe": "Shared print across multiple lines. Check the allocation in the web app.",
+  "msgCheckItemsAlreadyReceivedInInventory": "Check items already received in inventory.",
+  "msgRecountUnavailableRefreshTheOrder": "Recount unavailable. Refresh the order.",
+  "msgExcludePartsReservedFromFreeStockThe": "Exclude parts reserved from free stock. The server did not specify the quantity.",
+  "msgExcludePartsReservedFromFreeStock": "Exclude {v0} parts reserved from free stock.",
+  "@msgExcludePartsReservedFromFreeStock": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgWholeBoxPcsIncludesHeld": "Whole box · {v0} pcs\nIncludes {v1} held",
+  "@msgWholeBoxPcsIncludesHeld": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      },
+      "v1": {
+        "type": "String"
+      }
+    }
+  },
+  "msgUnreceivedOnlyPcs": "Unreceived only · {v0} pcs",
+  "@msgUnreceivedOnlyPcs": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgCancel": "Cancel",
+  "msgWholeBox": "Whole box",
+  "msgUnreceivedOnly": "Unreceived only",
+  "msgExcludedFromCount": "Excluded from count: {v0}",
+  "@msgExcludedFromCount": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgIncludeHeldPiecesIfAnyAreMissing": "Include {v0} held pieces. If any are missing, check inventory and dispatch first.",
+  "@msgIncludeHeldPiecesIfAnyAreMissing": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgExcludeHeldAndReceivedItemsExcessStock": "Exclude held and received items, excess stock and unfinished prints.",
+  "msgHeldUnreceivedAfterRecount": "Held {v0} · unreceived after recount {v1}",
+  "@msgHeldUnreceivedAfterRecount": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      },
+      "v1": {
+        "type": "String"
+      }
+    }
+  },
+  "msgThePrintQueueWillStayUnchanged": "The print queue will stay unchanged.",
+  "msgCurrently": "currently {v0}",
+  "@msgCurrently": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgActualCount": "Actual count",
+  "msgEnterAValueFromTo": "Enter a value from {v0} to {v1}",
+  "@msgEnterAValueFromTo": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      },
+      "v1": {
+        "type": "String"
+      }
+    }
+  },
+  "msgReason": "Reason",
+  "msgWaybillOptional": "Waybill (optional)",
+  "msgEnterAReason": "Enter a reason",
+  "msgQuantityUnchanged": "Quantity unchanged",
+  "msgReview": "Review",
+  "msgIssuedDispatchNote": "Issued · dispatch note {v0}",
+  "@msgIssuedDispatchNote": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgChangesSaved": "Changes saved",
+  "msgOutcomeUnknownCheckHistoryBeforeRetrying": "Outcome unknown. Check history before retrying.",
+  "msgAssemble379": "Assemble",
+  "msgReceive": "Receive",
+  "msgIssue": "Issue",
+  "msgPrinting382": "Printing",
+  "msgError": "Error",
+  "msgAborted": "Aborted",
+  "msgStopped": "Stopped",
+  "msgPrint": "Print #{v0}",
+  "@msgPrint": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgDefectsPcs": "Defects: {v0} pcs",
+  "@msgDefectsPcs": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgDispatchNote": "Dispatch note #{v0}",
+  "@msgDispatchNote": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgWaybill389": "Waybill {v0}",
+  "@msgWaybill389": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgBox": " · box {v0} → {v1}",
+  "@msgBox": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      },
+      "v1": {
+        "type": "String"
+      }
+    }
+  },
+  "msgPrintStarted": "Print started",
+  "msgPrintCancelled": "Print cancelled",
+  "msgAddedToQueue": "Added to queue",
+  "msgAddedToAutoQueue": "Added to auto queue",
+  "msgOrderCreated": "Order created",
+  "msgPartsRecounted": "Parts recounted",
+  "msgStatusChanged": "Status changed",
+  "msgDetailsChanged": "Details changed",
+  "msgAssigneeChanged": "Assignee changed",
+  "msgStageChanged": "Stage changed",
+  "msgItemAdded": "Item added",
+  "msgItemUpdated": "Item updated",
+  "msgItemRemoved": "Item removed",
+  "msgItemComponentsChanged": "Item components changed",
+  "msgPrintsAdded": "Prints added",
+  "msgPrintsUnlinked": "Prints unlinked",
+  "msgPrintsMoved": "Prints moved",
+  "msgPrintInTrash": "Print in trash",
+  "msgPrintRestored": "Print restored",
+  "msgDefectsRecorded": "Defects recorded",
+  "msgJobAdded": "Job added",
+  "msgJobMoved": "Job moved",
+  "msgPlanQueued": "Plan queued",
+  "msgPlanSubmissionCancelled": "Plan submission cancelled",
+  "msgItemBalanced": "Item balanced",
+  "msgExcessInStock": "Excess in stock",
+  "msgPurchaseChanged": "Purchase changed",
+  "msgKitsAssembled": "Kits assembled",
+  "msgReceivedIntoStock": "Received into stock",
+  "msgIssuedToCustomer": "Issued to customer",
+  "msgReservedFromStock": "Reserved from stock",
+  "msgWrittenOff": "Written off",
+  "msgInFreeStock": "In free stock",
+  "msgAttachmentAdded": "Attachment added",
+  "msgAttachmentRemoved": "Attachment removed",
+  "msgCoverChanged": "Cover changed",
+  "msgFileVersionChanged": "File version changed",
+  "msgEnclosureSet": "Enclosure set",
+  "msgHousing": "Housing",
+  "msgLid": "Lid",
+  "msgBushing": "Bushing",
+  "msgNozzle": "Nozzle",
+  "msgNozzle2": "Nozzle 2",
+  "msgBed": "Bed",
+  "msgChamber": "Chamber",
+  "msgNoAccessToSpoolAssignments": "No access to spool assignments",
+  "msgInventoryUnavailableShowingPrinterData": "Inventory unavailable · showing printer data",
+  "msgPause438": "Pause",
+  "msgResume": "Resume",
+  "msgStopPrint": "Stop print",
+  "msgReprint": "Reprint",
+  "msgLightOff": "Light off",
+  "msgLightOn": "Light on",
+  "msgSetTemperature": "Set temperature",
+  "msgCheckTheOrderOrCalibrationInBamDude": "Check the order or calibration in BamDude.",
+  "msgThisCancelsTheCurrentJobYouCannot": "This cancels the current job. You cannot resume it from here.",
+  "msgOrder447": "Order {v0}",
+  "@msgOrder447": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgTheJobWillMoveToTheFront": "The job will move to the front of the queue and may start immediately. Defect counts will stay unchanged.",
+  "msgAllPartsRemovedPlateCleanAndReady": "All parts removed, plate clean and ready to print",
+  "msgC0TurnsOffHeating": "{v0}–{v1} °C, 0 turns off heating",
+  "@msgC0TurnsOffHeating": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      },
+      "v1": {
+        "type": "String"
+      }
+    }
+  },
+  "msgCommandSentCheckPrinterStatus": "Command sent. Check printer status.",
+  "msgRefreshPrinterStatus": "Refresh printer status",
+  "msgCheckingStatus": "Checking status…",
+  "msgLayer": "Layer {v0}/{v1}",
+  "@msgLayer": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      },
+      "v1": {
+        "type": "String"
+      }
+    }
+  },
+  "msgStop": "Stop",
+  "msgClose": "Close",
+  "msgSkipObject457": "Skip object",
+  "msgLight": "Light",
+  "msgCheckTheMessageOnThePrinter": "Check the message on the printer",
+  "msgTemperature": "Temperature",
+  "msgQueue": "Queue · {v0}",
+  "@msgQueue": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgRefreshing": "Refreshing…",
+  "msgNoPendingJobs": "No pending jobs",
+  "msgSlotInventory": "Slot {v0} · inventory",
+  "@msgSlotInventory": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgFrameUnavailable465": "Frame unavailable",
+  "msgLoadingFrame": "Loading frame…",
+  "msgActiveOnly": "Active only",
+  "msgAllPrinters": "All printers",
+  "msgPrinterOrFile": "Printer or file · {v0}/{v1}",
+  "@msgPrinterOrFile": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      },
+      "v1": {
+        "type": "String"
+      }
+    }
+  },
+  "msgUnavailable": "Unavailable: {v0}",
+  "@msgUnavailable": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgDisableAutoAssignment": "Disable auto assignment",
+  "msgEnableAutoAssignment": "Enable auto assignment",
+  "msgResumeQueue": "Resume queue",
+  "msgPauseQueue": "Pause queue",
+  "msgCurrentPrintWillContinueThisAffectsUpcoming": "{v0}\nCurrent print will continue. This affects upcoming jobs.",
+  "@msgCurrentPrintWillContinueThisAffectsUpcoming": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgQueued": "Queued {v0}",
+  "@msgQueued": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgAutoOff": "Auto off",
+  "msgRebalance": "Rebalance",
+  "msgBamDudeWillCheckJobsAndReassignCompatible": "BamDude will check {v0} jobs and reassign compatible ones across models.",
+  "@msgBamDudeWillCheckJobsAndReassignCompatible": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgPauseQueue480": "Pause queue",
+  "msgPauseAutoAssignment": "Pause auto assignment",
+  "msgPausePrint": "Pause print",
+  "msgResumePrint": "Resume print",
+  "msgStopPrint484": "Stop print?",
+  "msgPausePrint485": "Pause print?",
+  "msgResumePrint486": "Resume print?",
+  "msgFailedCancelled": "Failed {v0} · cancelled {v1}",
+  "@msgFailedCancelled": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      },
+      "v1": {
+        "type": "String"
+      }
+    }
+  },
+  "msgHistory488": "{v0} · History",
+  "@msgHistory488": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgAssigningNowOverridesManualStartAndThe": "\nAssigning now overrides manual start and the scheduled time.",
+  "msgCheckCompatibilityMaterialAndAnEmptyPlate": "{v0}{v1}\n{v2}\n#{v3}{v4}\nCheck compatibility, material and an empty plate. Printing may start.",
+  "@msgCheckCompatibilityMaterialAndAnEmptyPlate": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      },
+      "v1": {
+        "type": "String"
+      },
+      "v2": {
+        "type": "String"
+      },
+      "v3": {
+        "type": "String"
+      },
+      "v4": {
+        "type": "String"
+      }
+    }
+  },
+  "msgAssignNow": "Assign now",
+  "msgAllowStart": "Allow start",
+  "msgSkip493": "Skip",
+  "msgRestore": "Restore",
+  "msgMoveUp": "Move up",
+  "msgMoveDown": "Move down",
+  "msgMove": "Move",
+  "msgDuplicate": "Duplicate",
+  "msgRemove": "Remove",
+  "msgOrder500": "Order · {v0}",
+  "@msgOrder500": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgDefectsByPart": "Defects by part",
+  "msgFewerDefects": "Fewer defects",
+  "msgMoreDefects": "More defects",
+  "msgAllGood": "All good",
+  "msgAllDefective": "All defective",
+  "msgNotGraded": "Not graded",
+  "msgClearPlateOnly": "Clear plate only",
+  "msgResultAlreadyRecorded": "Result already recorded",
+  "msgRemoveAllPartsConfirmingMayStartThe": "Remove all parts. Confirming may start the next print.",
+  "msgPlateIsClear": "{v0} plate is clear",
+  "@msgPlateIsClear": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgSkipPlate": "Skip plate",
+  "msgDemoNoCommandsSentToPrinters": "Demo · No commands sent to printers",
+  "msgExternal": "External {v0}",
+  "@msgExternal": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgBamDudeV2LabelRequired": "BamDude v2 label required",
+  "msgUnassignSpool": "Unassign spool?",
+  "msgAssignSpool516": "Assign spool?",
+  "msgCurrently517": "Currently #{v0}",
+  "@msgCurrently517": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgVerifyThePhysicalSpoolAndSlotBamDude": "Verify the physical spool and slot. BamDude will update inventory and may change the material settings on the printer.",
+  "msgAssignmentVerified": "Assignment verified",
+  "msgUnassign": "Unassign #{v0}",
+  "@msgUnassign": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgMaterialColorID": "Material, color, #ID",
+  "msgReset": "Reset",
+  "msgPcsKg": "{v0} pcs · {v1} kg{v2}",
+  "@msgPcsKg": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      },
+      "v1": {
+        "type": "String"
+      },
+      "v2": {
+        "type": "String"
+      }
+    }
+  },
+  "msgUnknownWeight524": "Unknown weight",
+  "msgDragPrintersIntoRackOrderSavedOnly": "Drag printers into rack order. Saved only on this device.",
+  "msgSaveOrder": "Save order",
+  "msgTheNextPrintWillWaitUntilYou": "{v0} · The next print will wait until you resume the queue. The plate status will stay unchanged.",
+  "@msgTheNextPrintWillWaitUntilYou": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgQueuePaused528": "{v0} · queue paused",
+  "@msgQueuePaused528": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgQueuePaused529": "Queue paused",
+  "msgPrinterQueueEmpty": "Printer queue empty",
+  "msgNextInQueue": "Next in queue · {v0}",
+  "@msgNextInQueue": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgManualStart532": "manual start",
+  "msgQueueUnavailable": "Queue unavailable",
+  "msgPrinterDisconnected534": "Printer disconnected.",
+  "msgCheckInventory": "{v0} · check inventory ({v1})",
+  "@msgCheckInventory": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      },
+      "v1": {
+        "type": "String"
+      }
+    }
+  },
+  "msgPlateCleared536": "{v0} · plate cleared · {v1}",
+  "@msgPlateCleared536": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      },
+      "v1": {
+        "type": "String"
+      }
+    }
+  },
+  "msgRoundComplete": "Round complete",
+  "msgRound": "Round · {v0} / {v1}",
+  "@msgRound": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      },
+      "v1": {
+        "type": "String"
+      }
+    }
+  },
+  "msgPlatesCleared": "Plates cleared · {v0}",
+  "@msgPlatesCleared": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgGoodDefectsUngradedPlates": "Good {v0}   ·   Defects {v1}   ·   Ungraded plates {v2}",
+  "@msgGoodDefectsUngradedPlates": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      },
+      "v1": {
+        "type": "String"
+      },
+      "v2": {
+        "type": "String"
+      }
+    }
+  },
+  "msgStatusChanged541": "Status changed · {v0}",
+  "@msgStatusChanged541": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgSkipped542": "Skipped · {v0}",
+  "@msgSkipped542": {
+    "placeholders": {
+      "v0": {
+        "type": "String"
+      }
+    }
+  },
+  "msgRevisitSkippedPlates": "Revisit skipped plates",
+  "msgBackToFarm": "Back to farm",
+  "msgConfirming": "Confirming…",
+  "msgStatusChangedCheckTheData": "Status changed. Check the data.",
+  "msgCheckServerStatus": "Check server status",
+  "msgCheckingQueue": "Checking queue…",
+  "msgQueueStatusUnknown": "Queue status unknown",
+  "msgCameraSnapshot": "Camera snapshot",
+  "msgNoFrame": "No frame",
+  "msgLoading": "Loading…"
+}

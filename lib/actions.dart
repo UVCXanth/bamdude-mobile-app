@@ -1,0 +1,106 @@
+import 'language.dart';
+
+import 'package:material_ui/material_ui.dart';
+
+import 'bamdude.dart';
+import 'main.dart' show panel, dim, mint;
+
+Future<bool> perform(
+  BuildContext context,
+  String title,
+  String text,
+  Future<String?> Function(Active) run, {
+  bool danger = false,
+}) async {
+  var busy = false;
+  String? message;
+  final sent = await showDialog<bool>(
+    context: context,
+    barrierDismissible: false,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, update) => PopScope(
+        canPop: !busy,
+        child: AlertDialog(
+          backgroundColor: panel,
+          title: Text(title),
+          scrollable: true,
+          content: Text(text),
+          actions: [
+            TextButton(
+              onPressed: busy ? null : () => Navigator.pop(ctx),
+              child: Text(tr.msgBack),
+            ),
+            FilledButton(
+              style: danger
+                  ? FilledButton.styleFrom(
+                      backgroundColor: const Color(0xfffb9992),
+                    )
+                  : null,
+              onPressed: busy
+                  ? null
+                  : () async {
+                      update(() => busy = true);
+                      bool active() =>
+                          ctx.mounted &&
+                          context.mounted &&
+                          ModalRoute.of(ctx)!.isCurrent &&
+                          WidgetsBinding.instance.lifecycleState ==
+                              AppLifecycleState.resumed;
+                      try {
+                        message = await run(active) ?? tr.msgRequestAccepted;
+                      } catch (e) {
+                        message = explain(e);
+                      }
+                      if (ctx.mounted) Navigator.pop(ctx, true);
+                    },
+              child: Text(busy ? tr.msgPleaseWait : tr.msgConfirm),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+  if (context.mounted && message != null) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(content: Text(message!), duration: const Duration(seconds: 5)),
+      );
+  }
+  return sent == true;
+}
+
+Widget tool(String title, IconData icon, VoidCallback? tap, {Color? color}) =>
+    IconButton(
+      tooltip: title,
+      onPressed: tap,
+      icon: Icon(icon, size: 22),
+      color: color ?? mint,
+    );
+Widget problem(Object e, VoidCallback retry) => Center(
+  child: Padding(
+    padding: const EdgeInsets.all(20),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          explain(e),
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: dim),
+        ),
+        TextButton(onPressed: retry, child: Text(tr.msgRetry)),
+      ],
+    ),
+  ),
+);
+String detailsLine(Json item) {
+  final seconds = item['print_time_seconds'],
+      grams = item['filament_used_grams'];
+  return [
+    item['sliced_for_model'] ?? item['target_model'],
+    if (seconds is num && seconds > 0)
+      tr.msgMin(((seconds / 60).ceil()).toString()),
+    if (grams is num && grams > 0) tr.msgG((grams.ceil()).toString()),
+    item['filament_type'],
+  ].nonNulls.join(' · ');
+}

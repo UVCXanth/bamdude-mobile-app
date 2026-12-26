@@ -1,0 +1,468 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:bamdude_mobile/alerts.dart';
+import 'package:bamdude_mobile/bamdude.dart';
+import 'package:bamdude_mobile/catalog.dart';
+import 'package:bamdude_mobile/main.dart';
+import 'package:bamdude_mobile/live.dart';
+import 'package:bamdude_mobile/queue_page.dart';
+import 'package:bamdude_mobile/stock.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+class _Headers extends Fake implements HttpHeaders {
+  @override
+  void set(String name, Object value, {bool preserveHeaderCase = false}) {}
+  @override
+  set contentType(ContentType? v) {}
+}
+
+class _Response extends Stream<List<int>> implements HttpClientResponse {
+  _Response(this.result);
+  final Object result;
+  @override
+  final int statusCode = 200;
+  @override
+  StreamSubscription<List<int>> listen(
+    void Function(List<int>)? onData, {
+    Function? onError,
+    void Function()? onDone,
+    bool? cancelOnError,
+  }) => Stream.value(utf8.encode(jsonEncode(result))).listen(
+    onData,
+    onError: onError,
+    onDone: onDone,
+    cancelOnError: cancelOnError,
+  );
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw UnsupportedError(invocation.memberName.toString());
+}
+
+class _Request extends Fake implements HttpClientRequest {
+  _Request(this.handle);
+  final Object Function(Json) handle;
+  Json body = {};
+  @override
+  final headers = _Headers();
+  @override
+  set followRedirects(bool v) {}
+  @override
+  void add(List<int> bytes) {
+    body = jsonDecode(utf8.decode(bytes));
+  }
+
+  @override
+  Future<HttpClientResponse> close() async => _Response(handle(body));
+}
+
+const item = <String, dynamic>{
+  'id': 8,
+  'status': 'pending',
+  'printer_id': 2,
+  'position': 0,
+  'archive_name': 'Box',
+};
+const file = <String, dynamic>{
+  'id': 7,
+  'filename': 'Box.3mf',
+  'sliced_for_model': 'A1 Mini',
+};
+const printer = <String, dynamic>{
+  'id': 2,
+  'name': 'Mini',
+  'connector_identity': 'abc',
+  'connected': true,
+  'state': 'IDLE',
+};
+const spool = <String, dynamic>{
+  'id': 9,
+  'material': 'PETG',
+  'weight_used': 2500,
+  'label_weight': 3000,
+};
+final qs = <Json>[
+  for (final i in [10, 2])
+    {
+      'id': i,
+      'printer_name': 'A1Mini-$i',
+      'printer_model': 'A1 Mini',
+      'printer_id': i,
+      'is_paused': false,
+      'auto_distribute_eligible': true,
+    },
+];
+
+class _Client extends Fake implements HttpClient {
+  @override
+  set connectionTimeout(Duration? d) {}
+  @override
+  set idleTimeout(Duration d) {}
+  @override
+  set findProxy(String Function(Uri)? v) {}
+  final writes = <(String, String, Json)>[];
+  final reads = <Uri>[];
+  bool foldersOnly = false;
+  bool stale = false, assigned = false;
+  List<Json> auto = [];
+  @override
+  Future<HttpClientRequest> openUrl(String method, Uri url) async {
+    final path = url.path.replaceFirst('/api/v1/', '');
+    return _Request((body) {
+      if (path == 'auth/ws-token') throw const FarmError('REST only');
+      if (method == 'GET') reads.add(url);
+      if (method != 'GET') {
+        writes.add((method, path, body));
+        if (path == 'inventory/assignments') assigned = true;
+        if (path == 'auto-queue/rebalance') {
+          return {
+            'converted': 1,
+            'skipped': [
+              {'id': 9},
+            ],
+          };
+        }
+        return body;
+      }
+      return switch (path) {
+        'queues/' => qs,
+        'printers/' => [printer],
+        'archives/' => {
+          'data': [file],
+          'meta': {'total': 1, 'last_page': 1},
+        },
+        'library/folders' => [
+          {'id': 10, 'name': 'Box 10', 'children': [], 'file_count': 0},
+          {
+            'id': 2,
+            'name': 'Box 2',
+            'file_count': 1,
+            'children': [
+              {'id': 3, 'name': 'Inner', 'file_count': 1, 'children': []},
+            ],
+          },
+        ],
+        'library/files/'
+            when url.queryParameters['folder_id'] == '10' ||
+                (foldersOnly &&
+                    url.queryParameters['include_root'] == 'true') =>
+          {
+            'items': [],
+            'meta': {'total': 0, 'last_page': 0},
+          },
+        'library/files/'
+            when url.queryParameters['include_root'] == 'false' ||
+                url.queryParameters['folder_id'] == '3' =>
+          {
+            'items': [
+              {...file, 'folder_id': 3, 'filename': 'InnerFile.3mf'},
+            ],
+            'meta': {'total': 1, 'last_page': 1},
+          },
+        'library/files/' when url.queryParameters['folder_id'] == '2' => {
+          'items': [
+            {...file, 'folder_id': 2, 'filename': 'Part.3mf'},
+          ],
+          'meta': {'total': 1, 'last_page': 1},
+        },
+        'library/files/' => {
+          'items': [
+            {...file, 'filename': 'Library.3mf'},
+          ],
+          'meta': {'total': 1, 'last_page': 1},
+        },
+        'queue/' => [item],
+        'queue/8' => {...item, if (stale) 'status': 'printing'},
+        'auto-queue/' => auto,
+        'auto-queue/8' => item,
+        'queue/forecast' => {'printers': []},
+        'archives/7' => file,
+        'archives/7/plates' => {
+          'has_gcode': true,
+          'plates': [
+            {
+              'index': 1,
+              'print_time_seconds': 3600,
+              'filament_used_grams': 570,
+            },
+          ],
+        },
+        'spoolman/status' => {'enabled': false},
+        'inventory/spools' => [spool],
+        'inventory/assignments' => [
+          if (assigned)
+            {
+              'id': 1,
+              'printer_id': 2,
+              'ams_id': 255,
+              'tray_id': 0,
+              'spool_id': 9,
+            },
+        ],
+        'printers/status/batch' => {'2': printer},
+        _ => throw StateError(path),
+      };
+    });
+  }
+}
+
+void main() {
+  late _Client http;
+  late BamDude api;
+  setUp(() {
+    http = _Client();
+    api = HttpOverrides.runZoned(
+      () => BamDude('https://example.invalid')..key = 'fake',
+      createHttpClient: (_) => http,
+    );
+  });
+  for (final size in [const Size(360, 780), const Size(1024, 768)]) {
+    testWidgets('A root containing only folders opens at $size', (t) async {
+      http.foldersOnly = true;
+      await t.binding.setSurfaceSize(size);
+      addTearDown(() => t.binding.setSurfaceSize(null));
+      await t.pumpWidget(FarmApp(home: CatalogPage(api)));
+      await t.pumpAndSettle();
+      expect(find.text('Папки · 2'), findsOneWidget);
+      expect(find.text('Library.3mf'), findsNothing);
+      await t.tap(find.text('Box 2'));
+      await t.pumpAndSettle();
+      expect(find.text('Part.3mf'), findsOneWidget);
+      expect(find.text('Inner'), findsOneWidget);
+      expect(http.writes, isEmpty);
+    });
+    testWidgets('Farm sections and both file sources at $size', (t) async {
+      await t.binding.setSurfaceSize(size);
+      addTearDown(() => t.binding.setSurfaceSize(null));
+      await t.pumpWidget(
+        FarmApp(
+          home: LiveFarm(
+            api: api,
+            interval: 20,
+            save: (_) async {},
+            disconnect: () async {},
+            onInterval: (_) {},
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      Future<void> open(String name, String expected) async {
+        await t.tap(find.text(name).last);
+        await t.pumpAndSettle();
+        expect(find.textContaining(expected), findsWidgets);
+      }
+
+      await open('Черги', 'Авто-черга');
+      await open('Ще', 'Файли');
+      await open('Файли', 'Library.3mf');
+      expect(find.text('Box 2'), findsOneWidget);
+      await open('Архів', 'Box.3mf');
+      await open('Бібліотека', 'Library.3mf');
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      await open('Склад', 'PETG');
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      await open('Огляд', 'Ферма');
+      expect(http.writes, isEmpty);
+      await t.pumpWidget(const SizedBox());
+    });
+  }
+  testWidgets(
+    'Browse nested and empty folders, search across folders, restore path and go back',
+    (t) async {
+      await t.binding.setSurfaceSize(const Size(320, 720));
+      addTearDown(() => t.binding.setSurfaceSize(null));
+      await t.pumpWidget(FarmApp(home: CatalogPage(api)));
+      await t.pumpAndSettle();
+      expect(
+        http.reads
+            .firstWhere((u) => u.path.endsWith('/files/'))
+            .queryParameters['include_root'],
+        'true',
+      );
+      expect(
+        t.getTopLeft(find.text('Box 2')).dy,
+        lessThan(t.getTopLeft(find.text('Box 10')).dy),
+      );
+      expect(find.text('Inner'), findsNothing);
+      expect(find.byTooltip('Наступна сторінка'), findsNothing);
+      Future<void> tap(String name) async {
+        await t.tap(find.text(name));
+        await t.pumpAndSettle();
+      }
+
+      Future<void> back() async {
+        await t.binding.handlePopRoute();
+        await t.pumpAndSettle();
+      }
+
+      await tap('Box 2');
+      expect(find.text('Part.3mf'), findsOneWidget);
+      expect(find.text('Library.3mf'), findsNothing);
+      await tap('Inner');
+      expect(find.text('InnerFile.3mf'), findsOneWidget);
+      expect(http.reads.last.queryParameters['folder_id'], '3');
+      await back();
+      expect(find.text('Part.3mf'), findsOneWidget);
+      await t.enterText(find.byType(TextField), 'Inner');
+      await t.testTextInput.receiveAction(TextInputAction.search);
+      await t.pumpAndSettle();
+      expect(find.textContaining('Box 2 › Inner'), findsOneWidget);
+      expect(http.reads.last.queryParameters, containsPair('q', 'Inner'));
+      expect(http.reads.last.queryParameters.containsKey('folder_id'), isFalse);
+      await t.tap(find.byTooltip('Очистити пошук'));
+      await t.pumpAndSettle();
+      expect(find.text('Part.3mf'), findsOneWidget);
+      await tap('Корінь');
+      await tap('Box 10');
+      expect(find.textContaining('немає файлів'), findsOneWidget);
+      await back();
+      expect(find.text('Library.3mf'), findsOneWidget);
+      expect(
+        http.reads.where((u) => u.path.endsWith('/folders')),
+        hasLength(1),
+      );
+      expect(http.writes, isEmpty);
+    },
+  );
+  test('QR accepts only unique local v2 IDs and keys', () {
+    const qr =
+        'https://private/inventory?src=local&v=2&spool=42&key=1234567890abcdef1234567890abcdef';
+    expect(spoolLabel(qr)?.id, 42);
+    for (final value in [
+      '$qr&spool=3',
+      qr.replaceFirst('local', 'remote'),
+      qr.substring(0, qr.length - 1),
+      'javascript:alert(42)',
+    ]) {
+      expect(spoolLabel(value), isNull);
+    }
+  });
+  test('A stale selection and a backgrounded page cannot delete', () async {
+    http.stale = true;
+    await expectLater(
+      api.queueAction(item, false, 'delete', () => true),
+      throwsA(isA<FarmError>()),
+    );
+    http.stale = false;
+    await expectLater(
+      api.queueAction(item, false, 'delete', () => false),
+      throwsA(isA<FarmError>()),
+    );
+    expect(http.writes, isEmpty);
+    await api.queueAction(item, false, 'delete', () => true);
+    expect(http.writes.single.$1, 'DELETE');
+  });
+  test(
+    'Auto queue validates the entire order and reports skipped jobs',
+    () async {
+      final next = {...item, 'id': 9, 'position': 1};
+      http.auto = [next, item];
+      final order = sortedPending(http.auto);
+      await api.queueAction(item, true, 'down', () => true, order: order);
+      expect(http.writes.single.$3['items'], [
+        {'id': 9, 'position': 0},
+        {'id': 8, 'position': 1},
+      ]);
+      expect(await api.balance(order, () => true), contains('пропущено 1'));
+      http.auto = [item];
+      await expectLater(
+        api.queueAction(item, true, 'down', () => true, order: order),
+        throwsA(isA<FarmError>()),
+      );
+      expect(http.writes.length, 2);
+    },
+  );
+  test(
+    'Wrong printer profile aborts before sending even the first copy',
+    () async {
+      await expectLater(
+        api.enqueue(
+          file,
+          false,
+          1,
+          [
+            qs.first,
+            {...qs.last, 'printer_model': 'P1S'},
+          ],
+          2,
+          true,
+          false,
+          () => true,
+        ),
+        throwsA(isA<FarmError>()),
+      );
+      expect(http.writes, isEmpty);
+    },
+  );
+  test('Independent queue and routing controls', () async {
+    await api.toggleQueue(qs.first, false, () => true);
+    await api.toggleQueue(qs.first, true, () => true);
+    expect(http.writes.map((e) => e.$3), [
+      {'is_paused': true},
+      {'auto_distribute_eligible': false},
+    ]);
+  });
+  test('Copies per queue and explicit auto routing', () async {
+    await api.enqueue(file, false, 1, qs, 3, true, false, () => true);
+    await api.enqueue(file, false, 1, [], 2, true, false, () => true);
+    expect(http.writes.map((e) => e.$2), ['queue/', 'queue/', 'auto-queue/']);
+    expect(http.writes.map((e) => e.$3['queue_id']), [10, 2, null]);
+    expect(http.writes.map((e) => e.$3['quantity']), [3, 3, 2]);
+    expect(http.writes.every((e) => e.$3['manual_start'] == true), isTrue);
+  });
+  test('Assignment reads back and rejects reuse', () async {
+    await api.setSlot(printer, 255, 0, null, spool, false, () => true);
+    await expectLater(
+      api.setSlot(printer, 255, 0, null, spool, false, () => true),
+      throwsA(isA<FarmError>()),
+    );
+    expect(http.writes.length, 1);
+  });
+  test('Warnings require one known spool and connected printers', () {
+    final link = {'spool': spool};
+    expect(shortage(570, [link]), contains('70 г'));
+    expect(shortage(570, [link, link]), isNull);
+    expect(shortage(570, []), isNull);
+    expect(event({...printer, 'state': 'FAILED'}), 'Помилка друку');
+    expect(event({...printer, 'state': 'FINISH', 'connected': false}), isNull);
+    expect(
+      event({
+        ...printer,
+        'state': 'PAUSE',
+        'hms_errors': [
+          {'message': 'filament runout'},
+        ],
+      }),
+      'Закінчився філамент',
+    );
+  });
+  testWidgets(
+    'Narrow phone queue, dispatch and stock remain read-only until confirmed',
+    (t) async {
+      await t.binding.setSurfaceSize(const Size(340, 720));
+      addTearDown(() => t.binding.setSurfaceSize(null));
+      await t.pumpWidget(
+        FarmApp(home: QueuePage(api, [], (_) async {}, () async {})),
+      );
+      await t.pumpAndSettle();
+      expect(find.text('Авто-черга'), findsOneWidget);
+      await t.tap(find.byTooltip('Видалити'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Назад'));
+      await t.pumpAndSettle();
+      http.assigned = true;
+      await t.pumpWidget(FarmApp(home: Dispatch(api, file, false)));
+      await t.pumpAndSettle();
+      expect(find.text('Ручний старт'), findsOneWidget);
+      expect(find.textContaining('Бракує'), findsOneWidget);
+      await t.pumpWidget(FarmApp(home: StockPage(api)));
+      await t.pumpAndSettle();
+      expect(find.textContaining('PETG'), findsOneWidget);
+      expect(http.writes, isEmpty);
+    },
+  );
+}

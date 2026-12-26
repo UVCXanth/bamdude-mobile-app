@@ -1,0 +1,49 @@
+# BamDude Mobile
+
+A companion for operators of [BamDude](https://github.com/kainpl/bamdude) print farms. Check the next printer to finish, walk the ready plates, record defects, and see what is still missing from an order. Built with Flutter for Android, iPhone and iPad. Unofficial project.
+
+[Українською](#українською) · [iOS setup](docs/ios.md) · [Operator guide in Ukrainian](docs/operator.md)
+
+<p>
+  <img src="docs/screenshots/farm.png" width="290" alt="Farm overview with 19 demo printers and four plates ready to collect">
+  <img src="docs/screenshots/dispatch.png" width="290" alt="Demo order with 40 issued, 32 available and 28 missing">
+</p>
+
+## Try it
+
+Select **Explore demo** on the sign-in screen for a sample farm. For a live connection, enter your BamDude server address and use your account or an API key. Use trusted HTTPS. HTTP requires explicit consent on a trusted private network and transmits credentials in clear text. Choose English or Ukrainian on the sign-in screen or in settings. Server data such as file names and notes keeps its original language.
+
+- **Rounds** follow your rack order. Check the printer and physically clear the plate before confirming. Clearing it may start another print.
+- **Printer controls** include queue actions, camera snapshots, and skipping a failed object on compatible plates. Check the active job before skipping. The server may switch jobs between the last check and the command.
+- **Orders** show production and dispatch separately. Green means issued, blue means available, and grey means missing on the dispatch bar. Held units are part of availability.
+- **Whole-box recount** requires server support. Count the received and loose parts for this order together. Exclude parts reserved from free stock. Review the difference and give a reason. If the network times out, check the journal before trying again.
+
+Android background checks are periodic. The optional [iOS Live Activity](docs/apple-activity.md) shows a snapshot and marks stale data. Availability of actions depends on server version and account permissions.
+
+## Build and test
+
+Version **0.8.1+8** uses Flutter 3.50.4 and Dart 3.14.4. Start with the [Flutter setup guide](https://docs.flutter.dev/get-started/install). The Android build used JDK 21.
+
+```sh
+git clone https://github.com/UVCXanth/bamdude-mobile-app.git
+cd bamdude-mobile-app
+flutter pub get
+flutter gen-l10n
+flutter analyze
+flutter test
+flutter build apk --release --target-platform android-arm64
+```
+
+The default Android configuration signs local builds with the developer's debug key. Configure your own release signing before distributing builds. Keep keys and server credentials out of Git. For Apple devices, see [building with Xcode](docs/ios.md).
+
+Run the simulated operator workflow on a dedicated Android emulator with `flutter test integration_test/operator_test.dart -d <emulator-id>`. Add `--dart-define=DEMO_EN=true` for English. The fixture uses synthetic printers and orders. Edit translations in `lib/l10n/app_en.arb` and `lib/l10n/app_uk.arb`, then run `flutter gen-l10n`.
+
+## Українською
+
+**BamDude Mobile** допомагає оператору ферми обійти готові принтери, позначити брак, перевірити черги й камери та звірити залишки замовлень. Натисніть **Переглянути демо**, щоб спробувати застосунок без сервера.
+
+Для роботи з фермою вкажіть адресу BamDude та увійдіть за допомогою облікового запису або ключа API. Виберіть мову на екрані входу або в налаштуваннях. Для підключення використовуйте HTTPS. Перед підтвердженням зняття друку фізично очистіть стіл — наступний друк може початися автоматично.
+
+У замовленні верхня смуга показує готовність. На смузі видачі зеленим позначено видане, блакитним — доступне до видачі, сірим — нестачу. Для перерахунку всієї коробки потрібна підтримка сервера. Окремо перевірте деталі, зарезервовані з вільного складу.
+
+[Робота зі зміною](docs/operator.md) · [Збірка для iPhone та iPad](docs/ios.md) · [Live Activity](docs/apple-activity.md)

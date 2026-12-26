@@ -1,0 +1,58 @@
+--- a/ios/Runner.xcodeproj/project.pbxproj
++++ b/ios/Runner.xcodeproj/project.pbxproj
+@@ -8,4 +8,5 @@
+ 
+ /* Begin PBXBuildFile section */
++		A572A0000000000000000041 /* AstraActivity.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A572A0000000000000000005 /* AstraActivity.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+ 		A572A0000000000000000011 /* FarmAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = A572A0000000000000000001 /* FarmAttributes.swift */; };
+ 		A572A0000000000000000012 /* FarmActivityChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A572A0000000000000000002 /* FarmActivityChannel.swift */; };
+@@ -24,4 +25,11 @@
+ 
+ /* Begin PBXContainerItemProxy section */
++		A572A0000000000000000042 /* PBXContainerItemProxy */ = {
++			isa = PBXContainerItemProxy;
++			containerPortal = 97C146E61CF9000F007C117D /* Project object */;
++			proxyType = 1;
++			remoteGlobalIDString = A572A0000000000000000020;
++			remoteInfo = AstraActivity;
++		};
+ 		331C8085294A63A400263BE5 /* PBXContainerItemProxy */ = {
+ 			isa = PBXContainerItemProxy;
+@@ -34,4 +42,15 @@
+ 
+ /* Begin PBXCopyFilesBuildPhase section */
++		A572A0000000000000000043 /* Embed Foundation Extensions */ = {
++			isa = PBXCopyFilesBuildPhase;
++			buildActionMask = 2147483647;
++			dstPath = "";
++			dstSubfolderSpec = 13;
++			files = (
++				A572A0000000000000000041 /* AstraActivity.appex in Embed Foundation Extensions */,
++			);
++			name = "Embed Foundation Extensions";
++			runOnlyForDeploymentPostprocessing = 0;
++		};
+ 		9705A1C41CF9048500538489 /* Embed Frameworks */ = {
+ 			isa = PBXCopyFilesBuildPhase;
+@@ -188,4 +207,5 @@
+ 			buildConfigurationList = 97C147051CF9000F007C117D /* Build configuration list for PBXNativeTarget "Runner" */;
+ 			buildPhases = (
++				A572A0000000000000000043 /* Embed Foundation Extensions */,
+ 				9740EEB61CF901F6004384FC /* Run Script */,
+ 				97C146EA1CF9000F007C117D /* Sources */,
+@@ -198,4 +218,5 @@
+ 			);
+ 			dependencies = (
++				A572A0000000000000000044 /* PBXTargetDependency */,
+ 			);
+ 			name = Runner;
+@@ -338,4 +359,9 @@
+ 
+ /* Begin PBXTargetDependency section */
++		A572A0000000000000000044 /* PBXTargetDependency */ = {
++			isa = PBXTargetDependency;
++			target = A572A0000000000000000020 /* AstraActivity */;
++			targetProxy = A572A0000000000000000042 /* PBXContainerItemProxy */;
++		};
+ 		331C8086294A63A400263BE5 /* PBXTargetDependency */ = {
+ 			isa = PBXTargetDependency;

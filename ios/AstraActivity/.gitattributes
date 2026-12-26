@@ -1,0 +1,2 @@
+# Unified diff context prefixes include a space before Xcode's tab indentation.
+embed.patch text eol=lf whitespace=-space-before-tab,-blank-at-eol
