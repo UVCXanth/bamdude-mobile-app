@@ -29,7 +29,14 @@ private struct FarmActivity: Widget {
     } dynamicIsland: { context in
       DynamicIsland {
         DynamicIslandExpandedRegion(.leading) {
-          Label("BamDude", systemImage: "cube").foregroundStyle(mint)
+          ViewThatFits(in: .horizontal) {
+            Label("BamDude", systemImage: "cube")
+              .lineLimit(1)
+              .fixedSize(horizontal: true, vertical: false)
+            Image(systemName: "cube")
+              .accessibilityLabel("BamDude")
+          }
+          .foregroundStyle(mint)
         }
         DynamicIslandExpandedRegion(.trailing) {
           TimeStamp(context: context)

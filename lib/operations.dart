@@ -146,7 +146,7 @@ extension Operations on BamDude {
   Future<List<Json>> pendingJobs() async =>
       asRows(await readPath('queue/?status=pending,printing,skipped,failed'));
   Future<List<Json>> autoJobs() async =>
-      asRows(await _get('auto-queue/?status=pending,failed'));
+      asRows(await readPath('auto-queue/?status=pending,failed'));
   Future<QueueData> board() async {
     final missing = <String>[];
     Future<List<Json>> optional(String what, Future<List<Json>> fetch) async {
@@ -164,7 +164,7 @@ extension Operations on BamDude {
       optional(tr.msgAutoQueue93, autoJobs()),
       optional(
         tr.msgForecast,
-        _get('queue/forecast').then((v) => asRows(v['printers'])),
+        readPath('queue/forecast').then((v) => asRows(v['printers'])),
       ),
     ]);
     return (
