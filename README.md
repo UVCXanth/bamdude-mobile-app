@@ -11,7 +11,7 @@ A companion for operators of [BamDude](https://github.com/kainpl/bamdude) print 
 
 ## Try it
 
-On a printer with built-in auto-stock enabled, **Fitted a new spool** appears beside eligible inputs. Verify the group, weight and input before confirming. The app refreshes the assignment after a conflict instead of taking another reel. This requires the server's next-full API. Older servers keep the manual picker.
+On a printer with built-in auto-stock enabled, **Fitted a new spool** appears beside eligible inputs. Verify the group, weight and input before confirming. The app checks the assigned spool and reports whether its profile was sent or queued for later. If the slot or stock changed, it refreshes the assignment without taking another reel. A deferred profile needs no second confirmation. Resume printing separately. This requires the server's next-full API. Older servers keep the manual picker.
 
 Select **Explore demo** on the sign-in screen for a sample farm. For a live connection, enter your BamDude server address and use your account or an API key. Use trusted HTTPS. HTTP requires explicit consent on a trusted private network and transmits credentials in clear text. Choose English or Ukrainian on the sign-in screen or in settings. Server data such as file names and notes keeps its original language.
 
@@ -24,7 +24,7 @@ Android background checks are periodic. The optional [iOS Live Activity](docs/ap
 
 ## Build and test
 
-Version **0.8.3+10** uses Flutter 3.50.4 and Dart 3.14.4. Start with the [Flutter setup guide](https://docs.flutter.dev/get-started/install). The Android build used JDK 21.
+Version **0.8.4+11** uses Flutter 3.50.4 and Dart 3.14.4. Start with the [Flutter setup guide](https://docs.flutter.dev/get-started/install). The Android build used JDK 21.
 
 ```sh
 git clone https://github.com/UVCXanth/bamdude-mobile-app.git

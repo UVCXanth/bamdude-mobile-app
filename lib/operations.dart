@@ -351,7 +351,8 @@ extension Operations on BamDude {
         p['connected'] != true) {
       throw changed;
     }
-    var conflict = false;
+    FarmError? conflict;
+    bool? configured;
     try {
       final answer = await _send(
         'inventory/assignments/next-full/$id',
@@ -366,9 +367,10 @@ extension Operations on BamDude {
       if (answer is! Json || answer['spool_id'] != target) {
         throw FarmError(tr.msgAssignmentUnconfirmedRefreshInventory);
       }
+      if (answer['configured'] is bool) configured = answer['configured'];
     } on FarmError catch (e) {
-      if (e.status != 409) rethrow;
-      conflict = true;
+      if (e.status != 409 || e.reason != 'stock_choice_changed') rethrow;
+      conflict = e;
     }
     int? current;
     try {
@@ -376,16 +378,21 @@ extension Operations on BamDude {
     } catch (_) {
       throw FarmError(tr.msgAssignmentUnconfirmedRefreshInventory);
     }
-    if (conflict) {
+    if (conflict != null) {
       if (current != null && current != offer['previous_spool_id']) {
         return '${tr.currentFullSpool} #$current';
       }
-      throw FarmError(tr.stockSlotChanged, 409);
+      throw conflict;
     }
     if (current != target) {
       throw FarmError(tr.msgAssignmentUnconfirmedRefreshInventory);
     }
-    return '${tr.fullSpoolAssigned} #$target';
+    final assigned = '${tr.fullSpoolAssigned} #$target';
+    return switch (configured) {
+      true => '$assigned. ${tr.spoolProfileSent}',
+      false => '$assigned. ${tr.spoolProfileDeferred}',
+      null => assigned, // Older servers report only the assignment.
+    };
   }
 
   Future<Inventory> inventory() async {

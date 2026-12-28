@@ -22,12 +22,12 @@ class _Headers extends Fake implements HttpHeaders {
 }
 
 class _Response extends Stream<List<int>> implements HttpClientResponse {
-  _Response(this.result);
+  _Response(this.result, [this.statusCode = 200]);
   @override
   final cookies = <Cookie>[];
   final Object result;
   @override
-  final int statusCode = 200;
+  final int statusCode;
   @override
   StreamSubscription<List<int>> listen(
     void Function(List<int>)? onData, {
@@ -61,7 +61,10 @@ class _Request extends Fake implements HttpClientRequest {
   }
 
   @override
-  Future<HttpClientResponse> close() async => _Response(handle(body));
+  Future<HttpClientResponse> close() async {
+    final result = handle(body);
+    return result is _Response ? result : _Response(result);
+  }
 }
 
 const item = <String, dynamic>{
@@ -109,6 +112,7 @@ class _Client extends Fake implements HttpClient {
   @override
   set findProxy(String Function(Uri)? v) {}
   bool failReadback = false, lostResponse = false, raced = false;
+  _Response? spoolReply;
   int? refuseQueue;
   int unauthenticatedReads = 0;
   final writes = <(String, String, Json)>[];
@@ -135,7 +139,12 @@ class _Client extends Fake implements HttpClient {
         writes.add((method, path, body));
         if (path == 'inventory/assignments/next-full/2') {
           assigned = true;
-          if (raced) throw const FarmError('stock_choice_changed', 409);
+          if (spoolReply != null) return spoolReply!;
+          if (raced) {
+            return _Response({
+              'detail': {'error': 'stock_choice_changed', 'message': 'Changed'},
+            }, 409);
+          }
           if (lostResponse) throw TimeoutException('reply lost');
         }
         if (path == 'inventory/assignments') assigned = true;
@@ -613,6 +622,67 @@ void main() {
       expect(http.writes.length, 1);
     },
   );
+  for (final configured in [true, false, null]) {
+    test('One confirmed assignment with configured=$configured', () async {
+      http.spoolReply = _Response({'spool_id': 9, 'configured': ?configured});
+      final offer = (await api.fullSpoolOffers(2))[(255, 0)]!;
+      final result = await api.confirmFullSpool(printer, offer, () => true);
+      final suffix = switch (configured) {
+        true => '. ${tr.spoolProfileSent}',
+        false => '. ${tr.spoolProfileDeferred}',
+        null => '',
+      };
+      expect(result, '${tr.fullSpoolAssigned} #9$suffix');
+      expect(http.writes.length, 1);
+    });
+  }
+  test('Legacy stock change also reads the current spool', () async {
+    http.spoolReply = _Response({'detail': 'stock_choice_changed'}, 409);
+    final offer = (await api.fullSpoolOffers(2))[(255, 0)]!;
+    expect(
+      await api.confirmFullSpool(printer, offer, () => true),
+      '${tr.currentFullSpool} #9',
+    );
+    expect(http.writes.length, 1);
+  });
+  test(
+    'Changed stock with the same binding shows the server message',
+    () async {
+      http.spoolReply = _Response({
+        'detail': {'error': 'stock_choice_changed', 'message': 'Choose again'},
+      }, 409);
+      final offer = (await api.fullSpoolOffers(2))[(255, 0)]!;
+      await expectLater(
+        api.confirmFullSpool(printer, {
+          ...offer,
+          'previous_spool_id': 9,
+        }, () => true),
+        throwsA(
+          isA<FarmError>().having((e) => e.message, 'message', 'Choose again'),
+        ),
+      );
+      expect(http.writes.length, 1);
+    },
+  );
+  for (final status in [403, 404, 409]) {
+    test(
+      'Access or unrelated conflict $status is not a successful assignment',
+      () async {
+        http.spoolReply = _Response({
+          'detail': {
+            'error': 'another_conflict',
+            'message': 'stock_choice_changed',
+          },
+        }, status);
+        final offer = (await api.fullSpoolOffers(2))[(255, 0)]!;
+        await expectLater(
+          api.confirmFullSpool(printer, offer, () => true),
+          throwsA(isA<FarmError>().having((e) => e.status, 'status', status)),
+        );
+        expect(http.writes.length, 1);
+      },
+    );
+  }
   test('Expired UI, changed job and no stock cannot take a reel', () async {
     final offer = (await api.fullSpoolOffers(2))[(255, 0)]!;
     await expectLater(

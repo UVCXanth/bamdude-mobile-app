@@ -15,7 +15,8 @@ typedef SlotAssignments = Map<(int, int), Json>;
 class FarmError implements Exception {
   final String message;
   final int? status;
-  const FarmError(this.message, [this.status]);
+  final String? reason;
+  const FarmError(this.message, [this.status, this.reason]);
 }
 
 String explain(Object e) => switch (e) {
@@ -132,7 +133,37 @@ class BamDude {
     final res = await req.close();
     final code = res.statusCode;
     if (code < 200 || code >= 300) {
-      await res.drain<void>();
+      if (code == 409 &&
+          method == 'POST' &&
+          path.startsWith('inventory/assignments/next-full/')) {
+        // Only a changed offer permits the slot readback. Never infer it from translated prose.
+        final bytes = BytesBuilder(copy: false);
+        await for (final chunk in res) {
+          if (bytes.length + chunk.length > 8192) break;
+          bytes.add(chunk);
+        }
+        try {
+          final body = jsonDecode(utf8.decode(bytes.takeBytes()));
+          final detail = body is Json ? body['detail'] : null;
+          final reason = detail is Json ? detail['error'] : detail;
+          if (reason == 'stock_choice_changed') {
+            final message = detail is Json ? detail['message'] : null;
+            throw FarmError(
+              message is String &&
+                      message.trim().isNotEmpty &&
+                      message.length <= 400
+                  ? message
+                  : tr.stockSlotChanged,
+              code,
+              'stock_choice_changed',
+            );
+          }
+        } on FormatException {
+          // Unknown conflict. Keep the general HTTP error below.
+        }
+      } else {
+        await res.drain<void>();
+      }
       throw FarmError(switch (code) {
         401 => tr.msgCheckYourCredentialsOrSignInAgain,
         403 => tr.msgYouDonTHavePermissionForThis,
