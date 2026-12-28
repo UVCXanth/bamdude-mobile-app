@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'actions.dart' show perform;
 import 'bamdude.dart';
 import 'cameras.dart' show showObjects;
 import 'filament.dart';
@@ -58,7 +59,8 @@ class _PrinterPageState extends State<PrinterPage> {
   String? notice, queueError;
   Timer? timer;
   List<Json>? queue;
-  SlotAssignments slots = {};
+  SlotAssignments slots = {}, offers = {};
+  int slotRead = 0;
   String? slotError;
   Json? descriptions;
   Json? previous;
@@ -83,6 +85,7 @@ class _PrinterPageState extends State<PrinterPage> {
       epoch++;
       camera = false;
       slots = {};
+      offers = {};
       slotError = null;
       timer?.cancel();
     } else {
@@ -105,21 +108,51 @@ class _PrinterPageState extends State<PrinterPage> {
         unawaited(read());
       }
     }
+    if (p == null ||
+        previous == null ||
+        !sameJob(p, previous!) ||
+        p['connected'] != true) {
+      offers = {};
+    }
     previous = p;
     setState(() {});
   }
 
   Future<void> readSlots(int run) async {
+    final serial = ++slotRead;
+    final printer = widget.printer.value;
     try {
       final result = await widget.api.assignments(id);
-      if (!mounted || run != epoch) return;
+      if (!mounted || run != epoch || serial != slotRead) return;
       setState(() {
         slots = result;
+        offers = {};
         slotError = null;
       });
+      if (printer == null ||
+          printer['connected'] != true ||
+          printer['connector_identity'] == null ||
+          result.values.any((e) => e['spoolman_spool_id'] != null)) {
+        return;
+      }
+      try {
+        final next = await widget.api.fullSpoolOffers(id);
+        final latest = widget.printer.value;
+        if (!mounted ||
+            run != epoch ||
+            serial != slotRead ||
+            latest == null ||
+            !sameJob(printer, latest)) {
+          return;
+        }
+        setState(() => offers = next);
+      } catch (_) {
+        // Optional capability. Older servers still support manual assignments.
+      }
     } catch (e) {
-      if (!mounted || run != epoch) return;
+      if (!mounted || run != epoch || serial != slotRead) return;
       setState(() {
+        offers = {};
         slots = {};
         slotError = e is FarmError && e.status == 403
             ? tr.msgNoAccessToSpoolAssignments
@@ -160,6 +193,91 @@ class _PrinterPageState extends State<PrinterPage> {
         /* A code remains usable when no catalogue is available. */
       }
     }
+  }
+
+  Widget quickChange(Json p, int unit, int slot) {
+    final offer = offers[(unit, slot)];
+    if (offer == null ||
+        offer['previous_spool_id'] != slots[(unit, slot)]?['spool_id']) {
+      return const SizedBox.shrink();
+    }
+    final group = offer['group'] as Json;
+    final title = [
+      group['brand'],
+      group['material'],
+      group['subtype'],
+      tr.msgG(group['label_weight'].toString()),
+    ].whereType<String>().where((v) => v.trim().isNotEmpty).join(' · ');
+    if (offer['preview_token'] == null || offer['spool_id'] is! int) {
+      return Text(tr.noFullSpools, style: const TextStyle(color: amber));
+    }
+    final rgba = group['rgba']?.toString() ?? '';
+    final color = rgba.length == 8
+        ? int.tryParse(rgba.substring(0, 6), radix: 16)
+        : null;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: OutlinedButton.icon(
+        onPressed: busy
+            ? null
+            : () async {
+                final run = epoch;
+                setState(() => busy = true);
+                try {
+                  await perform(
+                    context,
+                    tr.newFullSpool,
+                    "${p['name']} · ${slotName(unit, slot)}\n$title · #${offer['spool_id']}\n#$rgba\n\n${tr.confirmFullSpool}",
+                    (active) => widget.api.confirmFullSpool(
+                      p,
+                      offer,
+                      () =>
+                          active() &&
+                          run == epoch &&
+                          widget.printer.value != null &&
+                          sameJob(p, widget.printer.value!) &&
+                          widget.printer.value!['connected'] == true,
+                    ),
+                  );
+                } finally {
+                  if (mounted) {
+                    setState(() {
+                      busy = false;
+                      offers = {};
+                    });
+                    if (run == epoch) unawaited(readSlots(run));
+                  }
+                }
+              },
+        icon: Container(
+          width: 20,
+          height: 20,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: Border.all(color: dim, width: 2),
+            color: color == null ? dim : Color(0xff000000 | color),
+          ),
+        ),
+        label: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                tr.newFullSpool,
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+              Text(
+                title,
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 14),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> refresh() async {
@@ -701,6 +819,7 @@ class _PrinterPageState extends State<PrinterPage> {
                                     slots[(u['id'] as int, t['id'] as int)],
                                 label: '${t["id"] + 1}',
                               ),
+                              quickChange(p, u['id'], t['id']),
                               if (slotWritable(p))
                                 TextButton.icon(
                                   onPressed: () => pick(u['id'], t['id']),
@@ -720,6 +839,7 @@ class _PrinterPageState extends State<PrinterPage> {
                         externalSlots(
                           ext,
                           slots,
+                          quickChange: (i) => quickChange(p, 255, i),
                           onPick: slotWritable(p) ? (i) => pick(255, i) : null,
                         ),
                       ),

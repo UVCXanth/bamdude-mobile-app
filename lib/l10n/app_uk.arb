@@ -1,5 +1,11 @@
 {
   "@@locale": "uk",
+  "newFullSpool": "Встановлено нову котушку",
+  "noFullSpools": "У цій групі немає повних котушок",
+  "confirmFullSpool": "Перевір вхід і матеріал. Заміна збережеться в обліку. Друк віднови окремо.",
+  "fullSpoolAssigned": "Котушку призначено",
+  "currentFullSpool": "Слот змінився. Поточна котушка",
+  "stockSlotChanged": "Слот змінився. Перевір оновлене призначення.",
   "msgBack": "Назад",
   "msgRequestAccepted": "Запит прийнято",
   "msgPleaseWait": "Зачекайте…",

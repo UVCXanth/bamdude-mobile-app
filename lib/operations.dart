@@ -319,6 +319,75 @@ extension Operations on BamDude {
     return tr.msgReassignedSkipped((moved).toString(), (skipped).toString());
   }
 
+  Future<SlotAssignments> fullSpoolOffers(int id) async {
+    final path = 'inventory/assignments/next-full/$id';
+    final offers = <(int, int), Json>{};
+    for (final row in asRows(await _get(path))) {
+      final key = (row['ams_id'] as int, row['tray_id'] as int);
+      if (offers.containsKey(key) ||
+          row['group'] is! Json ||
+          !row.containsKey('previous_spool_id')) {
+        throw const FormatException();
+      }
+      offers[key] = row;
+    }
+    return offers;
+  }
+
+  Future<String> confirmFullSpool(
+    Json printer,
+    Json offer,
+    Active active,
+  ) async {
+    final id = printer['id'] as int;
+    final slot = (offer['ams_id'] as int, offer['tray_id'] as int);
+    final target = offer['spool_id'];
+    if (target is! int || offer['preview_token'] is! String || !active()) {
+      throw changed;
+    }
+    final p = (await statuses([id])).single;
+    if (!samePrinter(printer, p) ||
+        !sameJob(printer, p) ||
+        p['connected'] != true) {
+      throw changed;
+    }
+    var conflict = false;
+    try {
+      final answer = await _send(
+        'inventory/assignments/next-full/$id',
+        active,
+        body: {
+          'ams_id': slot.$1,
+          'tray_id': slot.$2,
+          'spool_id': target,
+          'preview_token': offer['preview_token'],
+        },
+      );
+      if (answer is! Json || answer['spool_id'] != target) {
+        throw FarmError(tr.msgAssignmentUnconfirmedRefreshInventory);
+      }
+    } on FarmError catch (e) {
+      if (e.status != 409) rethrow;
+      conflict = true;
+    }
+    int? current;
+    try {
+      current = (await assignments(id))[slot]?['spool_id'] as int?;
+    } catch (_) {
+      throw FarmError(tr.msgAssignmentUnconfirmedRefreshInventory);
+    }
+    if (conflict) {
+      if (current != null && current != offer['previous_spool_id']) {
+        return '${tr.currentFullSpool} #$current';
+      }
+      throw FarmError(tr.stockSlotChanged, 409);
+    }
+    if (current != target) {
+      throw FarmError(tr.msgAssignmentUnconfirmedRefreshInventory);
+    }
+    return '${tr.fullSpoolAssigned} #$target';
+  }
+
   Future<Inventory> inventory() async {
     final mode = await _get('spoolman/status');
     final remote = mode['enabled'];

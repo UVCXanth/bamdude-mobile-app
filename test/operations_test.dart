@@ -9,6 +9,7 @@ import 'package:bamdude_mobile/main.dart';
 import 'package:bamdude_mobile/live.dart';
 import 'package:bamdude_mobile/language.dart';
 import 'package:bamdude_mobile/queue_page.dart';
+import 'package:bamdude_mobile/printer.dart' show PrinterPage;
 import 'package:bamdude_mobile/stock.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -107,7 +108,7 @@ class _Client extends Fake implements HttpClient {
   set idleTimeout(Duration d) {}
   @override
   set findProxy(String Function(Uri)? v) {}
-  bool failReadback = false, lostResponse = false;
+  bool failReadback = false, lostResponse = false, raced = false;
   int? refuseQueue;
   int unauthenticatedReads = 0;
   final writes = <(String, String, Json)>[];
@@ -132,6 +133,11 @@ class _Client extends Fake implements HttpClient {
           throw const FarmError('Mock rejected', 409);
         }
         writes.add((method, path, body));
+        if (path == 'inventory/assignments/next-full/2') {
+          assigned = true;
+          if (raced) throw const FarmError('stock_choice_changed', 409);
+          if (lostResponse) throw TimeoutException('reply lost');
+        }
         if (path == 'inventory/assignments') assigned = true;
         if (path == 'auto-queue/rebalance') {
           return {
@@ -212,6 +218,20 @@ class _Client extends Fake implements HttpClient {
           ],
         },
         'spoolman/status' => {'enabled': false},
+        'inventory/assignments/next-full/2' => [
+          {
+            'ams_id': 255,
+            'tray_id': 0,
+            'previous_spool_id': null,
+            'spool_id': 9,
+            'group': {
+              'material': 'PETG',
+              'label_weight': 3000,
+              'rgba': '000000FF',
+            },
+            'preview_token': 'fixture',
+          },
+        ],
         'inventory/spools' => [spool],
         'inventory/assignments' => [
           if (assigned)
@@ -566,6 +586,101 @@ void main() {
       await api.hms(2);
       expect(http.reads.last.queryParameters['lang'], lang);
     }
+  });
+  test('Full stock uses the exact offer and reads back its input', () async {
+    final offer = (await api.fullSpoolOffers(2))[(255, 0)]!;
+    expect(
+      await api.confirmFullSpool(printer, offer, () => true),
+      contains('#9'),
+    );
+    expect(http.writes.single.$2, 'inventory/assignments/next-full/2');
+    expect(http.writes.single.$3, {
+      'ams_id': 255,
+      'tray_id': 0,
+      'spool_id': 9,
+      'preview_token': 'fixture',
+    });
+  });
+  test(
+    'Auto won the slot: display the current reel without a second POST',
+    () async {
+      http.raced = true;
+      final offer = (await api.fullSpoolOffers(2))[(255, 0)]!;
+      expect(
+        await api.confirmFullSpool(printer, offer, () => true),
+        '${tr.currentFullSpool} #9',
+      );
+      expect(http.writes.length, 1);
+    },
+  );
+  test('Expired UI, changed job and no stock cannot take a reel', () async {
+    final offer = (await api.fullSpoolOffers(2))[(255, 0)]!;
+    await expectLater(
+      api.confirmFullSpool(printer, offer, () => false),
+      throwsA(isA<FarmError>()),
+    );
+    await expectLater(
+      api.confirmFullSpool({...printer, 'state': 'PAUSE'}, offer, () => true),
+      throwsA(isA<FarmError>()),
+    );
+    await expectLater(
+      api.confirmFullSpool(printer, {...offer, 'spool_id': null}, () => true),
+      throwsA(isA<FarmError>()),
+    );
+    expect(http.writes, isEmpty);
+  });
+  test('Unknown response is not replayed', () async {
+    http.lostResponse = true;
+    final offer = (await api.fullSpoolOffers(2))[(255, 0)]!;
+    await expectLater(
+      api.confirmFullSpool(printer, offer, () => true),
+      throwsA(isA<FarmError>()),
+    );
+    expect(http.writes.length, 1);
+  });
+  testWidgets('Confirm a new reel on the external input of a narrow phone', (
+    t,
+  ) async {
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await t.binding.setSurfaceSize(const Size(320, 720));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    final p = <String, dynamic>{
+      ...printer,
+      'vt_tray': [
+        {'id': 254, 'tray_type': 'PETG'},
+      ],
+      'temperatures': <String, dynamic>{},
+    };
+    final value = ValueNotifier<Json?>(p);
+    await t.pumpWidget(
+      FarmApp(
+        home: PrinterPage(
+          initial: p,
+          printer: value,
+          api: api,
+          refresh: () async {},
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    await t.scrollUntilVisible(
+      find.text(tr.newFullSpool),
+      230,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await t.ensureVisible(find.text(tr.newFullSpool));
+    await t.pumpAndSettle();
+    await t.tap(find.text(tr.newFullSpool));
+    await t.pumpAndSettle();
+    expect(http.writes, isEmpty);
+    expect(find.textContaining('#9'), findsOneWidget);
+    await t.tap(find.text(tr.msgConfirm));
+    await t.pumpAndSettle();
+    expect(http.writes.single.$2, 'inventory/assignments/next-full/2');
+    expect(find.text(tr.newFullSpool), findsNothing);
+    expect(t.takeException(), isNull);
+    await t.pumpWidget(const SizedBox());
+    value.dispose();
   });
   test('Assignment reads back and rejects reuse', () async {
     await api.setSlot(printer, 255, 0, null, spool, false, () => true);

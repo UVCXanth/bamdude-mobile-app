@@ -1,5 +1,11 @@
 {
   "@@locale": "en",
+  "newFullSpool": "Fitted a new spool",
+  "noFullSpools": "No full spools left in this group",
+  "confirmFullSpool": "Check the input and material. This records the replacement only. Resume printing separately.",
+  "fullSpoolAssigned": "Spool assigned",
+  "currentFullSpool": "The slot changed. Current spool",
+  "stockSlotChanged": "The slot changed. Check the updated assignment.",
   "msgBack": "Back",
   "msgRequestAccepted": "Request accepted",
   "msgPleaseWait": "Please wait…",

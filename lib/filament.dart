@@ -130,6 +130,7 @@ List<Widget> externalSlots(
   List trays,
   SlotAssignments assignments, {
   void Function(int)? onPick,
+  Widget Function(int)? quickChange,
 }) {
   final wired = <int, Json>{};
   for (final t in trays.cast<Json>()) {
@@ -161,6 +162,7 @@ List<Widget> externalSlots(
                 _ => '${i + 1}',
               },
       ),
+      if (quickChange != null) quickChange(i),
       if (onPick != null)
         TextButton.icon(
           onPressed: () => onPick(i),
