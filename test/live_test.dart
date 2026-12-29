@@ -64,6 +64,25 @@ void main() {
       expect(find.byType(Checkbox), findsOneWidget);
     },
   );
+  test(
+    'Shared IPv4 space is limited to 100.64/10 and HTTP still needs consent',
+    () {
+      for (final host in ['100.64.0.0', '100.100.20.3', '100.127.255.255']) {
+        expect(privateAddress(InternetAddress(host)), isTrue);
+        final url = 'http://$host:8000';
+        expect(() => BamDude(url), throwsA(isA<FarmError>()));
+        BamDude(url, trustLan: true).close();
+      }
+      for (final host in [
+        '100.63.255.255',
+        '100.128.0.0',
+        '101.64.1.2',
+        '99.127.1.2',
+      ]) {
+        expect(privateAddress(InternetAddress(host)), isFalse);
+      }
+    },
+  );
   test('HTTP requires opt in, private IP and explicit origin', () {
     expect(() => BamDude('http://10.0.0.1'), throwsA(isA<FarmError>()));
     for (final host in ['192.168.0.3', '10.1.2.3', '172.31.255.1', 'fd00::1']) {

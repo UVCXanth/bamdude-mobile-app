@@ -47,6 +47,8 @@ bool privateAddress(InternetAddress address) {
   final b = address.rawAddress;
   return b.length == 4
       ? b[0] == 10 ||
+            // Shared address space (including Tailscale). Still requires trustLan.
+            (b[0] == 100 && b[1] >= 64 && b[1] <= 127) ||
             (b[0] == 172 && b[1] >= 16 && b[1] <= 31) ||
             (b[0] == 192 && b[1] == 168)
       : (b[0] & 0xfe) == 0xfc;
@@ -133,10 +135,9 @@ class BamDude {
     final res = await req.close();
     final code = res.statusCode;
     if (code < 200 || code >= 300) {
-      if (code == 409 &&
-          method == 'POST' &&
-          path.startsWith('inventory/assignments/next-full/')) {
-        // Only a changed offer permits the slot readback. Never infer it from translated prose.
+      final nextFull = path.startsWith('inventory/assignments/next-full/');
+      if (code == 409 && method == 'POST' && (nextFull || path == 'queue/')) {
+        // Only act on a typed conflict from its own endpoint.
         final bytes = BytesBuilder(copy: false);
         await for (final chunk in res) {
           if (bytes.length + chunk.length > 8192) break;
@@ -146,7 +147,12 @@ class BamDude {
           final body = jsonDecode(utf8.decode(bytes.takeBytes()));
           final detail = body is Json ? body['detail'] : null;
           final reason = detail is Json ? detail['error'] : detail;
-          if (reason == 'stock_choice_changed') {
+          if (path == 'queue/' &&
+              detail is Json &&
+              detail['code'] == 'swap_source_unknown') {
+            throw FarmError(tr.swapSourceUnknown, code, 'swap_source_unknown');
+          }
+          if (nextFull && reason == 'stock_choice_changed') {
             final message = detail is Json ? detail['message'] : null;
             throw FarmError(
               message is String &&

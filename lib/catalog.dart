@@ -509,7 +509,19 @@ class _DispatchState extends State<Dispatch> {
   Future<(Json, List<Json>, List<Json>?)> read() async {
     final meta = await widget.api.plates(widget.lib, widget.file['id']);
     final queues = await widget.api.queues();
-    queues.sort((a, b) => compareNatural(a['printer_name'], b['printer_name']));
+    // A failed preview must not block AutoQueue. Direct dispatch rechecks
+    // the mode and refuses a swap that was not shown at confirmation.
+    var swapIds = <int>{};
+    try {
+      swapIds = await widget.api.swapPrinters();
+    } catch (_) {}
+    final targets = [
+      for (final q in queues)
+        {...q, 'swap_mode_enabled': swapIds.contains(q['printer_id'])},
+    ];
+    targets.sort(
+      (a, b) => compareNatural(a['printer_name'], b['printer_name']),
+    );
     List<Json>? links;
     try {
       final i = await widget.api.inventory();
@@ -522,7 +534,7 @@ class _DispatchState extends State<Dispatch> {
           },
       ];
     } catch (_) {}
-    return (meta, queues, links);
+    return (meta, targets, links);
   }
 
   @override
@@ -710,7 +722,11 @@ class _DispatchState extends State<Dispatch> {
                                       chosen.remove(q['id']);
                                     }
                                   }),
-                            title: Text(q['printer_name']),
+                            title: Text(
+                              q['swap_mode_enabled'] == true
+                                  ? '${q["printer_name"]} · Swap Mode'
+                                  : q['printer_name'],
+                            ),
                             subtitle: Text(
                               '${q["printer_model"] ?? ""} · ${matchesModel(profile, q) ? supply(q) : tr.msgDifferentProfile}',
                               style: TextStyle(
@@ -747,6 +763,10 @@ class _DispatchState extends State<Dispatch> {
                                   (q) => '${q["printer_name"]} · ${supply(q)}',
                                 ),
                               if (unknown) tr.checkUnknownProfile,
+                              if (selected.any(
+                                (q) => q['swap_mode_enabled'] == true,
+                              ))
+                                tr.swapNotice,
                               if (auto)
                                 autoAms ? tr.autoFeed : tr.externalOnly
                               else

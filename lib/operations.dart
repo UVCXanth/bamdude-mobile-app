@@ -187,6 +187,7 @@ extension Operations on BamDude {
         !fieldsMatch(queue, now, [
           'printer_id',
           'printer_name',
+          'printer_model',
           'is_paused',
           'auto_distribute_eligible',
           'current_item_id',
@@ -535,6 +536,56 @@ extension Operations on BamDude {
     '${lib ? "library/files" : "archives"}/$id/thumbnail',
     image: true,
   ) as Uint8List;
+
+  // 0.7.5 requires explicit events. Mirror the web dialog's per-model
+  // preference, including an opt-out, before falling back to both events.
+  Future<Json> _swapOptions(String model) async {
+    const defaults = ['swap_mode_start', 'swap_mode_change_table'];
+    if (model.trim().isEmpty ||
+        model == '.' ||
+        model == '..' ||
+        model.contains('/')) {
+      throw changed;
+    }
+    final pref = await _get(
+      'print-option-preferences/${Uri.encodeComponent(model)}',
+    );
+    if (pref == null) {
+      return {'execute_swap_macros': true, 'swap_macro_events': defaults};
+    }
+    if (pref is! Json ||
+        pref['printer_model'] != model ||
+        pref['options'] is! Json) {
+      throw changed;
+    }
+    final swap = pref['options']['swap_macros'];
+    if (swap is! Json || swap['execute'] is! bool) throw changed;
+    if (swap['execute'] == false) return {'execute_swap_macros': false};
+    final events = swap['events'];
+    if (events is! List ||
+        !events.every(defaults.contains) ||
+        events.toSet().length != events.length) {
+      throw changed;
+    }
+    return {
+      'execute_swap_macros': events.isNotEmpty,
+      if (events.isNotEmpty) 'swap_macro_events': events,
+    };
+  }
+
+  Future<Set<int>> swapPrinters() async {
+    try {
+      return {
+        for (final printer in asRows(await readPath('printers/')))
+          if (printer['swap_mode_enabled'] == true) printer['id'] as int,
+      };
+    } on FarmError catch (e) {
+      // A queue-only account can still defer to server-side defaults.
+      if (e.status == 403) return {};
+      rethrow;
+    }
+  }
+
   Future<void> enqueue(
     Json file,
     bool lib,
@@ -567,6 +618,20 @@ extension Operations on BamDude {
             .any((e) => e['index'] == plate && sliced(meta, e))) {
       throw changed;
     }
+    final swapIds = targets.isEmpty ? const <int>{} : await swapPrinters();
+    final options = <String, Json>{};
+    for (final q in targets) {
+      final swap = swapIds.contains(q['printer_id']);
+      if (q.containsKey('swap_mode_enabled') &&
+          q['swap_mode_enabled'] != swap) {
+        throw changed;
+      }
+      if (swap) {
+        final model = q['printer_model'];
+        if (model is! String) throw changed;
+        options[model] ??= await _swapOptions(model);
+      }
+    }
     String name(Json q) => q['printer_name']?.toString() ?? tr.msgAutoQueue93;
     final accepted = <Json>[];
     for (final q in targets.isEmpty ? <Json>[{}] : targets) {
@@ -585,7 +650,8 @@ extension Operations on BamDude {
             'manual_start': manual,
             'use_ams': ams,
             'quantity': quantity,
-            'execute_swap_macros': false,
+            if (q.isNotEmpty && swapIds.contains(q['printer_id']))
+              ...options[q['printer_model']]!,
             'auto_off_after': false,
           },
         );

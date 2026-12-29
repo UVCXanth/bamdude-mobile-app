@@ -25,7 +25,7 @@ class _Response extends Stream<List<int>> implements HttpClientResponse {
   _Response(this.result, [this.statusCode = 200]);
   @override
   final cookies = <Cookie>[];
-  final Object result;
+  final Object? result;
   @override
   final int statusCode;
   @override
@@ -113,6 +113,9 @@ class _Client extends Fake implements HttpClient {
   set findProxy(String Function(Uri)? v) {}
   bool failReadback = false, lostResponse = false, raced = false;
   _Response? spoolReply;
+  _Response? queueReply;
+  final swapIds = <int>{};
+  _Response preference = _Response(null);
   int? refuseQueue;
   int unauthenticatedReads = 0;
   final writes = <(String, String, Json)>[];
@@ -137,6 +140,7 @@ class _Client extends Fake implements HttpClient {
           throw const FarmError('Mock rejected', 409);
         }
         writes.add((method, path, body));
+        if (path == 'queue/' && queueReply != null) return queueReply!;
         if (path == 'inventory/assignments/next-full/2') {
           assigned = true;
           if (spoolReply != null) return spoolReply!;
@@ -160,8 +164,14 @@ class _Client extends Fake implements HttpClient {
       }
       return switch (path) {
         'queues/' => qs,
+        'print-option-preferences/A1%20Mini' => preference,
         'printers/' => [
-          {...printer, 'serial_number': 'ABC-test'},
+          {
+            ...printer,
+            'serial_number': 'ABC-test',
+            'swap_mode_enabled': swapIds.contains(2),
+          },
+          if (swapIds.contains(10)) {'id': 10, 'swap_mode_enabled': true},
         ],
         'hms/descriptions' => {'descriptions': <String, dynamic>{}},
         'inventory/assignments' when failReadback && assigned =>
@@ -549,6 +559,23 @@ void main() {
       {'auto_distribute_eligible': false},
     ]);
   });
+  testWidgets('Direct dispatch shows Swap Mode before confirmation', (t) async {
+    http.swapIds.add(2);
+    await t.binding.setSurfaceSize(const Size(360, 800));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    await t.pumpWidget(FarmApp(home: Dispatch(api, file, false)));
+    await t.pumpAndSettle();
+    final target = find.text('A1Mini-2 · Swap Mode');
+    await t.ensureVisible(target);
+    await t.tap(target);
+    await t.pumpAndSettle();
+    await t.tap(find.text(tr.msgQueuePcs('1')));
+    await t.pumpAndSettle();
+    expect(find.textContaining(tr.swapNotice), findsOneWidget);
+    await t.tap(find.text(tr.msgBack));
+    await t.pumpAndSettle();
+    expect(http.writes, isEmpty);
+  });
   test('Copies per queue and explicit auto routing', () async {
     await api.enqueue(file, false, 1, qs, 3, true, false, () => true);
     await api.enqueue(file, false, 1, [], 2, true, false, () => true);
@@ -556,6 +583,97 @@ void main() {
     expect(http.writes.map((e) => e.$3['queue_id']), [10, 2, null]);
     expect(http.writes.map((e) => e.$3['quantity']), [3, 3, 2]);
     expect(http.writes.every((e) => e.$3['manual_start'] == true), isTrue);
+    for (final write in http.writes) {
+      expect(write.$3, isNot(contains('execute_swap_macros')));
+      expect(write.$3, isNot(contains('swap_macro_events')));
+    }
+  });
+  test('Only Swap Mode gets the web defaults, even in a mixed batch', () async {
+    http.swapIds.add(2);
+    await api.enqueue(file, false, 1, qs, 1, true, false, () => true);
+    expect(http.writes.first.$3, isNot(contains('execute_swap_macros')));
+    final body = http.writes.last.$3;
+    expect(body['queue_id'], 2);
+    expect(body['execute_swap_macros'], true);
+    expect(body['swap_macro_events'], [
+      'swap_mode_start',
+      'swap_mode_change_table',
+    ]);
+    http.reads.clear();
+    await api.enqueue(file, false, 1, [], 1, true, false, () => true);
+    expect(http.writes.last.$3, isNot(contains('execute_swap_macros')));
+    expect(http.writes.last.$3, isNot(contains('swap_macro_events')));
+    expect(
+      http.reads.any(
+        (u) => u.path.contains('printers/') || u.path.contains('preferences'),
+      ),
+      isFalse,
+    );
+  });
+  for (final (execute, events) in [
+    (false, ['swap_mode_start']),
+    (true, <String>[]),
+    (true, ['swap_mode_change_table']),
+  ]) {
+    test(
+      'Swap preferences preserved for both printers: $execute $events',
+      () async {
+        http.swapIds.addAll([10, 2]);
+        http.preference = _Response({
+          'printer_model': 'A1 Mini',
+          'options': {
+            'swap_macros': {'execute': execute, 'events': events},
+          },
+        });
+        await api.enqueue(file, false, 1, qs, 1, false, false, () => true);
+        expect(
+          http.reads.where((u) => u.path.contains('preferences')),
+          hasLength(1),
+        );
+        for (final write in http.writes) {
+          final enabled = execute && events.isNotEmpty;
+          expect(write.$3['execute_swap_macros'], enabled);
+          expect(write.$3['swap_macro_events'], enabled ? events : null);
+        }
+      },
+    );
+  }
+  test(
+    'Changed swap mode or unreadable preference stops the batch before writes',
+    () async {
+      http.swapIds.add(2);
+      for (final targets in [
+        [
+          qs.first,
+          {...qs.last, 'swap_mode_enabled': false},
+        ],
+        qs,
+      ]) {
+        http.preference = _Response({'options': {}});
+        await expectLater(
+          api.enqueue(file, false, 1, targets, 1, true, false, () => true),
+          throwsA(isA<FarmError>()),
+        );
+        expect(http.writes, isEmpty);
+      }
+    },
+  );
+  test('Unknown swap source explains rejection without retrying or stripping events', () async {
+    http.swapIds.add(2);
+    http.queueReply = _Response({
+      'detail': {'code': 'swap_source_unknown'},
+    }, 409);
+    await expectLater(
+      api.enqueue(file, false, 1, [qs.last], 1, true, false, () => true),
+      throwsA(
+        isA<DispatchFailure>().having(
+          (e) => e.message,
+          'message',
+          contains(tr.swapSourceUnknown),
+        ),
+      ),
+    );
+    expect(http.writes.single.$3['execute_swap_macros'], true);
   });
   test('A missing response excludes both pending verification and accepted printers from retry', () async {
     http.refuseQueue = 2;

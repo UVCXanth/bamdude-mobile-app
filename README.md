@@ -9,6 +9,12 @@ A companion for operators of [BamDude](https://github.com/kainpl/bamdude) print 
   <img src="docs/screenshots/dispatch.png" width="290" alt="Demo order with 40 issued, 32 available and 28 missing">
 </p>
 
+## License
+
+The app's source code is licensed under the [MIT License](LICENSE).
+The two [demo screenshots](docs/screenshots/) are licensed separately under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See the [ready-to-use credit](docs/screenshots/README.md).
+
 ## Try it
 
 On a printer with built-in auto-stock enabled, **Fitted a new spool** appears beside eligible inputs. Verify the group, weight and input before confirming. The app checks the assigned spool and reports whether its profile was sent or queued for later. If the slot or stock changed, it refreshes the assignment without taking another reel. A deferred profile needs no second confirmation. Resume printing separately. This requires the server's next-full API. Older servers keep the manual picker.
@@ -16,7 +22,9 @@ On a printer with built-in auto-stock enabled, **Fitted a new spool** appears be
 Select **Explore demo** on the sign-in screen for a sample farm. For a live connection, enter your BamDude server address and use your account or an API key. Use trusted HTTPS. HTTP requires explicit consent on a trusted private network and transmits credentials in clear text. Choose English or Ukrainian on the sign-in screen or in settings. Server data such as file names and notes keeps its original language.
 
 - **Rounds** follow your rack order. Check the printer and physically clear the plate before confirming. Clearing it may start another print.
+- **Tailscale** addresses in `100.64.0.0/10` work with the same explicit HTTP confirmation. Providers also use this range for CGNAT. Verify your VPN and destination before trusting it.
 - **Printer controls** include queue actions, camera snapshots, and skipping a failed object on compatible plates. Check the active job before skipping. The server may switch jobs between the last check and the command.
+- **Swap Mode** can change the plate automatically. Direct queues use the operator's saved swap choices for the printer model, or the web defaults (start and change plate) when no personal profile is saved. AutoQueue uses server settings. If BamDude cannot determine whether the file already swaps plates, check the source in BamDude before retrying.
 - **Orders** show production and dispatch separately. Green means issued, blue means available, and grey means missing on the dispatch bar. Held units are part of availability.
 - **Whole-box recount** requires server support. Count the received and loose parts for this order together. Exclude parts reserved from free stock. Review the difference and give a reason. If the network times out, check the journal before trying again.
 
@@ -24,7 +32,7 @@ Android background checks are periodic. The optional [iOS Live Activity](docs/ap
 
 ## Build and test
 
-Version **0.8.4+11** uses Flutter 3.50.4 and Dart 3.14.4. Start with the [Flutter setup guide](https://docs.flutter.dev/get-started/install). The Android build used JDK 21.
+Version **0.8.5+12** uses Flutter 3.50.4 and Dart 3.14.4. Start with the [Flutter setup guide](https://docs.flutter.dev/get-started/install). The Android build used JDK 21.
 
 ```sh
 git clone https://github.com/UVCXanth/bamdude-mobile-app.git
@@ -41,6 +49,12 @@ The default Android configuration signs local builds with the developer's debug 
 Run the simulated operator workflow on a dedicated Android emulator with `flutter test integration_test/operator_test.dart -d <emulator-id>`. Add `--dart-define=DEMO_EN=true` for English. The fixture uses synthetic printers and orders. Edit translations in `lib/l10n/app_en.arb` and `lib/l10n/app_uk.arb`, then run `flutter gen-l10n`.
 
 ## Українською
+
+Код застосунку поширюється за [ліцензією MIT](LICENSE), а [демонстраційні знімки екрана](docs/screenshots/) — за [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+Для HTTP через Tailscale (`100.64.0.0/10`) перевірте VPN і адресу сервера, перш ніж підтвердити довіру до мережі. Ці адреси також використовують провайдери для CGNAT.
+
+У режимі Swap Mode пряма черга враховує збережені налаштування оператора для моделі принтера. Без особистого профілю застосунок запитує стандартні макроси старту й заміни столу. Авточергою керує сервер.
 
 **BamDude Mobile** допомагає оператору ферми обійти готові принтери, позначити брак, перевірити черги й камери та звірити залишки замовлень. Натисніть **Переглянути демо**, щоб спробувати застосунок без сервера.
 
