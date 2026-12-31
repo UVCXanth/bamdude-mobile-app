@@ -270,12 +270,15 @@ class _WalkPageState extends State<WalkPage> {
         throw changed;
       }
       if (!active()) throw changed;
-      final refused = await widget.api.clear(id, w, counts, active: active);
+      final clearedPlate = await widget.api.clear(
+        id,
+        w,
+        counts,
+        active: active,
+      );
       if (!mounted) return;
-      if (refused > 0) {
-        warnings.add(
-          tr.msgCheckInventory((name).toString(), (refused).toString()),
-        );
+      if (clearedPlate.hasWarning) {
+        warnings.add(name + clearedPlate.warning);
       }
       draft = null;
       cleared++;
@@ -290,16 +293,17 @@ class _WalkPageState extends State<WalkPage> {
       }
       widget.record(
         tr.msgPlateCleared536(
-          (name).toString(),
-          (counts == null
-                  ? tr.msgUngraded
-                  : tr.msgDefects((counts.sum).toString()))
-              .toString(),
-        ),
+              (name).toString(),
+              (counts == null
+                      ? tr.msgUngraded
+                      : tr.msgDefects((counts.sum).toString()))
+                  .toString(),
+            ) +
+            clearedPlate.warning,
       );
       index++;
       setState(() => sending = false);
-      if (refused > 0 && !done) {
+      if (clearedPlate.hasWarning && !done) {
         setState(() {
           plate = null;
           error = warnings.last;

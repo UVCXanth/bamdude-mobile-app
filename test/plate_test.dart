@@ -1,9 +1,32 @@
+import 'package:bamdude_mobile/language.dart';
 import 'package:bamdude_mobile/main.dart';
 import 'package:bamdude_mobile/plate.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
+  test(
+    'Clear warnings distinguish stock entries from previously booked pieces',
+    () {
+      final initial = language.value;
+      addTearDown(() => language.value = initial);
+      language.value = const Locale('en');
+      expect(PlateClearResult.fromJson({}).warning, isEmpty);
+      final legacy = PlateClearResult.fromJson({'ledger_refused_parts': 2});
+      expect(legacy.warning, contains('stock entries: 2'));
+      expect(legacy.warning, isNot(contains('pieces')));
+      final both = PlateClearResult.fromJson({
+        'ledger_refused_parts': 2,
+        'defects_already_used': 7,
+      });
+      expect(both.warning, contains('stock entries: 2'));
+      expect(both.warning, contains('stock: 7'));
+      expect(
+        PlateClearResult.fromJson({'defects_already_used': 1}).hasWarning,
+        isTrue,
+      );
+    },
+  );
   test('A plate answer identifies the held run, including mixed parts', () {
     final p = demoPlates['A1Mini-4']!;
     expect(p.answer([0, 2]), {

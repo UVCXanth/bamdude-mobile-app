@@ -165,6 +165,7 @@ class _Farm extends Fake implements BamDude {
     expect(active?.call(), true);
     writes.add((path, body));
     if (timedOut) throw TimeoutException('test');
+    if (path.endsWith('/defects')) return <String, dynamic>{'already_used': 2};
     return <String, dynamic>{};
   }
 }
@@ -354,13 +355,14 @@ void main() {
     final api = await _show(t);
     await tap(t, 'Друки');
     await tap(t, 'Виправити брак');
-    await quantity(t, '0');
+    await quantity(t, '5');
     await tap(t, 'Перевірити');
     await tap(t, 'Підтвердити');
+    expect(find.textContaining('на склад: 2.'), findsOneWidget);
     expect(api.writes.single.$1, 'projects/2/archives/10/defects');
     expect(api.writes.single.$2, {
       'parts': [
-        {'id': 15, 'defective': 0},
+        {'id': 15, 'defective': 5},
       ],
     });
   });

@@ -544,7 +544,7 @@
   "msgManualStart532": "ручний старт",
   "msgQueueUnavailable": "Черга недоступна",
   "msgPrinterDisconnected534": "Немає зв’язку з принтером.",
-  "msgCheckInventory": "{v0} · перевірте склад ({v1})",
+  "msgDefectsAlreadyUsed": "\nБракованих деталей, уже оприбуткованих за замовленням або переданих на склад: {v0}. Перевірте залишок вручну.",
   "msgPlateCleared536": "{v0} · стіл очищено · {v1}",
   "msgRoundComplete": "Обхід завершено",
   "msgRound": "Обхід · {v0} / {v1}",

@@ -64,7 +64,7 @@ class Demo extends BamDude {
     'repeat_order_code': 'DEMO-01',
   });
   @override
-  Future<int> clear(
+  Future<PlateClearResult> clear(
     int id,
     WaitingPrint held,
     List<int>? counts, {
@@ -74,7 +74,7 @@ class Demo extends BamDude {
     expectSync(held.archiveId, id + 100);
     expectSync(counts, [1]);
     cleared.add(id);
-    return 0;
+    return const PlateClearResult();
   }
 
   List<Json> get pending => [

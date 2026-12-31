@@ -36,14 +36,14 @@ class WalkApi extends BamDude {
     gateToken: 'test',
   );
   @override
-  Future<int> clear(
+  Future<PlateClearResult> clear(
     int id,
     WaitingPrint held,
     List<int>? counts, {
     required bool Function() active,
   }) async {
     writes++;
-    return 0;
+    return const PlateClearResult(alreadyUsed: 1);
   }
 }
 
@@ -169,6 +169,40 @@ void main() {
       await tap('Стіл A1Mini-2 очищено');
       expect(find.text('Звірити з сервером'), findsOneWidget);
       expect(api.writes, 0);
+    },
+  );
+  testWidgets(
+    'Walk keeps a booking warning without retrying a successful clear',
+    (t) async {
+      final records = <String>[];
+      final api = WalkApi();
+      addTearDown(api.close);
+      final fresh = ValueNotifier(true);
+      await t.pumpWidget(
+        MaterialApp(
+          home: WalkPage(
+            api: api,
+            candidates: const [printer],
+            current: (_) => printer,
+            fresh: fresh,
+            record: records.add,
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      Future<void> tap(String label) async {
+        final f = find.text(label);
+        await Scrollable.ensureVisible(t.element(f), alignment: .5);
+        await t.pumpAndSettle();
+        await t.tap(f);
+        await t.pumpAndSettle();
+      }
+
+      await tap('Усе годне');
+      await tap('Стіл A1Mini-2 очищено');
+      expect(api.writes, 1);
+      expect(records.single, contains('Бракованих деталей'));
+      expect(find.textContaining('Бракованих деталей'), findsOneWidget);
     },
   );
 }

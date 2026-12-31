@@ -442,7 +442,7 @@ class BamDude {
     }
   }
 
-  Future<int> clear(
+  Future<PlateClearResult> clear(
     int id,
     WaitingPrint held,
     List<int>? counts, {
@@ -466,7 +466,7 @@ class BamDude {
             active() && deadline.elapsed < const Duration(seconds: 12),
       ).timeout(const Duration(seconds: 14));
       if (response['success'] != true) throw const FormatException();
-      return (response['ledger_refused_parts'] as int?) ?? 0;
+      return PlateClearResult.fromJson(response);
     } catch (e) {
       if (e is FarmError && (e.status ?? 500) < 500) rethrow;
       throw FarmError(tr.msgOutcomeUnknownCheckThePlateAndArchive);

@@ -33,7 +33,7 @@ class PreviewServer extends BamDude {
   @override
   Future<WaitingPrint> waiting(int id) async => demoPlates['A1Mini-4']!;
   @override
-  Future<int> clear(
+  Future<PlateClearResult> clear(
     int id,
     WaitingPrint held,
     List<int>? counts, {
@@ -43,7 +43,7 @@ class PreviewServer extends BamDude {
     expect(counts, [0, 1]);
     expect(active(), isTrue);
     confirmed++;
-    return 1;
+    return const PlateClearResult(refusedPositions: 1, alreadyUsed: 1);
   }
 }
 
@@ -191,6 +191,7 @@ void main() {
       await t.pumpAndSettle();
       expect(server.confirmed, 1);
       expect(find.textContaining('Перевірте склад'), findsOneWidget);
+      expect(find.textContaining('Бракованих деталей'), findsOneWidget);
       server.stale = true;
       await t.pump(const Duration(seconds: 21));
       await t.pumpAndSettle();

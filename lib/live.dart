@@ -608,7 +608,7 @@ class _LiveFarmState extends State<LiveFarm> with WidgetsBindingObserver {
       if (result == null || !mounted) return;
       setState(() => reviewing = false);
       if (!stillReady()) throw FarmError(tr.msgRefreshFarmStatus);
-      final refused = await widget.api.clear(
+      final clearedPlate = await widget.api.clear(
         id,
         p,
         result.counts,
@@ -621,9 +621,7 @@ class _LiveFarmState extends State<LiveFarm> with WidgetsBindingObserver {
             (bad == null ? tr.msgUngraded : tr.msgDefects((bad).toString()))
                 .toString(),
           ) +
-          (refused > 0
-              ? tr.msgCheckInventoryManuallyUnadjustedItems(refused.toString())
-              : '');
+          clearedPlate.warning;
       record(notice!);
     } catch (e) {
       notice = '${row["name"]} · ${explain(e)}';

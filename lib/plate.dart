@@ -3,6 +3,27 @@ import 'language.dart';
 // Fields used by GET /printers/{id}/waiting-print and POST /clear-plate.
 typedef Part = ({int id, String name, int quantity, int defective});
 
+class PlateClearResult {
+  const PlateClearResult({this.refusedPositions = 0, this.alreadyUsed = 0});
+
+  factory PlateClearResult.fromJson(Map<String, dynamic> data) =>
+      PlateClearResult(
+        refusedPositions: data['ledger_refused_parts'] as int? ?? 0,
+        alreadyUsed: data['defects_already_used'] as int? ?? 0,
+      );
+
+  // These counters have different units and can overlap.
+  final int refusedPositions;
+  final int alreadyUsed;
+
+  bool get hasWarning => refusedPositions > 0 || alreadyUsed > 0;
+  String get warning => [
+    if (alreadyUsed > 0) tr.msgDefectsAlreadyUsed(alreadyUsed.toString()),
+    if (refusedPositions > 0)
+      tr.msgCheckInventoryManuallyUnadjustedItems(refusedPositions.toString()),
+  ].join();
+}
+
 class WaitingPrint {
   factory WaitingPrint.fromJson(Map<String, dynamic> data) {
     final parts = [

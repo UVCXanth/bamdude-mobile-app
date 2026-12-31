@@ -592,7 +592,7 @@
       }
     }
   },
-  "msgCheckInventoryManuallyUnadjustedItems": "\nCheck inventory manually. Unadjusted items: {v0}.",
+  "msgCheckInventoryManuallyUnadjustedItems": "\nCheck inventory manually. Unadjusted stock entries: {v0}.",
   "@msgCheckInventoryManuallyUnadjustedItems": {
     "placeholders": {
       "v0": {
@@ -1546,13 +1546,10 @@
   "msgManualStart532": "manual start",
   "msgQueueUnavailable": "Queue unavailable",
   "msgPrinterDisconnected534": "Printer disconnected.",
-  "msgCheckInventory": "{v0} · check inventory ({v1})",
-  "@msgCheckInventory": {
+  "msgDefectsAlreadyUsed": "\nDefective pieces already booked to the order or moved to stock: {v0}. Check the balance manually.",
+  "@msgDefectsAlreadyUsed": {
     "placeholders": {
       "v0": {
-        "type": "String"
-      },
-      "v1": {
         "type": "String"
       }
     }

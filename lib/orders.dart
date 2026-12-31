@@ -1005,6 +1005,13 @@ class _OrdersPageState extends State<OrdersPage> {
           if (result['issue_code'] != null) {
             return tr.msgIssuedDispatchNote((result['issue_code']).toString());
           }
+          final used = result['already_used'];
+          if (writePath?.endsWith('/defects') == true &&
+              used is int &&
+              used > 0) {
+            return tr.msgChangesSaved +
+                tr.msgDefectsAlreadyUsed(used.toString());
+          }
           return tr.msgChangesSaved;
         } catch (e) {
           if (e is FarmError && e.status != null && e.status! < 500) rethrow;
