@@ -23,7 +23,7 @@ For a product with confirmed surplus, entering more than the remaining plan firs
 
 Shipment requires a BamDude user session and a server with the [shipping changes](https://github.com/kainpl/bamdude/pull/186). Choose identical or mixed boxes, attach DrukArmy photos to eligible orders and review the estimate before booking where enabled. Set the Nova Poshta key in the BamDude web UI. The phone talks only to BamDude.
 
-In **0.8.10**, enter dimensions in centimetres and gross weight per box in kilograms, using a comma or a decimal point. Include the packaging in the weight. For linked orders, review the DrukArmy recipient and the editable sticker heading for the whole batch. If sync is paused, tap **Fill from DrukArmy** to fetch the recipient. Confirm the matching Nova Poshta recipient and contact yourself.
+In **0.8.11**, enter dimensions in centimetres and gross weight per box in kilograms, using a comma or a decimal point. Include the packaging in the weight. For linked orders, review the DrukArmy recipient and the editable sticker heading for the whole batch. If sync is paused, tap **Fill from DrukArmy** to fetch the recipient. When you turn on waybill creation, the app looks for the city, pickup point, recipient and phone through BamDude. Review each suggested match. Tap a field to choose manually if the results are ambiguous, a page is full or the lookup fails. The quote updates after you finish editing the shipment. Creating a waybill still requires your confirmation.
 
 Photos upload to the order immediately and stay there if you cancel. After a lost response, check Dispatch notes & labels before trying again. Each print rule requires an explicit action. The system share sheet can transfer private address labels to other apps. A Bridge queue acknowledgement does not confirm physical printing.
 
@@ -44,7 +44,7 @@ Android background checks are periodic. The optional [iOS Live Activity](docs/ap
 
 ## Build and test
 
-Version **0.8.10+17** uses Flutter 3.50.4 and Dart 3.14.4. Start with the [Flutter setup guide](https://docs.flutter.dev/get-started/install). The Android build used JDK 21.
+Version **0.8.11+18** uses Flutter 3.50.4 and Dart 3.14.4. Start with the [Flutter setup guide](https://docs.flutter.dev/get-started/install). The Android build used JDK 21.
 
 ```sh
 git clone https://github.com/UVCXanth/bamdude-mobile-app.git
@@ -74,6 +74,6 @@ Run the simulated operator workflow on a dedicated Android emulator with `flutte
 
 У замовленні верхня смуга показує готовність. На смузі видачі зеленим позначено видане, блакитним — доступне до видачі, сірим — нестачу. Для перерахунку всієї коробки потрібна підтримка сервера. Окремо перевірте деталі, зарезервовані з вільного складу.
 
-У **0.8.10** розміри коробки вводьте в сантиметрах, а брутто однієї коробки разом із пакуванням у кілограмах. Для дробової частини підійде кома або крапка. Перевірте дані одержувача з ДрукАрмії та опис вмісту для всієї партії. Якщо синхронізацію призупинено, натисніть **Заповнити з ДрукАрмії**. Зі списків Нової пошти виберіть одержувача й контакт вручну.
+У **0.8.11** розміри коробки вводьте в сантиметрах, а брутто однієї коробки разом із пакуванням у кілограмах. Для дробової частини підійде кома або крапка. Перевірте дані одержувача з ДрукАрмії та опис вмісту для всієї партії. Якщо синхронізацію призупинено, натисніть **Заповнити з ДрукАрмії**. Коли ви вмикаєте створення ТТН, застосунок шукає місто, відділення чи поштомат, одержувача й контакт через BamDude. Перевірте кожний запропонований збіг. Якщо збігів кілька, сторінку заповнено або пошук не спрацював, натисніть на поле й виберіть варіант вручну. Тариф оновлюється після зміни даних. ТТН буде створено лише після підтвердження.
 
 [Робота зі зміною](docs/operator.md) · [Збірка для iPhone та iPad](docs/ios.md) · [Live Activity](docs/apple-activity.md)

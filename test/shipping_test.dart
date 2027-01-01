@@ -20,6 +20,9 @@ class _Farm extends Fake implements BamDude {
   Json? da;
   final reads = <String>[];
   final directory = <Json>[];
+  final quotes = <Json>[];
+  Future<List<Json>> Function(Json)? matching;
+  Future<Json> Function(Json)? pricing;
   Future<Json?> Function()? recipient;
   void example({bool held = false, String? code = 'PART-2'}) {
     auto = true;
@@ -235,16 +238,20 @@ class _Farm extends Fake implements BamDude {
     }
     if (path == 'nova-poshta/directory') {
       directory.add(body);
+      if (matching != null) return matching!(body);
       final kind = body['kind'] as String;
       return <Json>[
         {
           'ref': 'ref-$kind',
           'name': 'Test $kind',
           if (kind == 'contacts') 'phone': '380000000000',
+          if (kind == 'branches') 'city': body['parent'],
         },
       ];
     }
     if (path == 'nova-poshta/quote') {
+      quotes.add(body);
+      if (pricing != null) return pricing!(body);
       expect(body['origin'], 'Depot');
       return <String, dynamic>{
         'cost_uah': '45.20',
@@ -419,19 +426,19 @@ void main() {
       await t.enterText(field('${tr.parcelQuantity} / 20'), '8');
       await t.pumpAndSettle();
       expect(value(t, tr.parcelDescription), 'Own description');
-      await tap(t, find.text(tr.parcelRecipient));
+      expect(api.directory.first['query'], 'Test recipients');
+      expect(api.directory.last['parent'], 'ref-recipients');
+      expect(find.textContaining('Test contacts'), findsOneWidget);
+      await tap(t, find.textContaining('Test recipients').last);
       final search = find.descendant(
         of: find.byType(AlertDialog),
         matching: find.byType(EditableText),
       );
       expect(t.widget<EditableText>(search).controller.text, 'Test recipients');
-      expect(api.directory, isEmpty);
-      await tap(t, find.widgetWithText(FilledButton, tr.parcelLookup));
-      expect(api.directory.single['query'], 'Test recipients');
+      expect(api.directory, hasLength(2));
       expect(find.text(tr.parcelNameMatch), findsOneWidget);
       await tap(t, find.widgetWithText(ListTile, 'Test recipients'));
-      await tap(t, find.text(tr.parcelContact));
-      await tap(t, find.widgetWithText(FilledButton, tr.parcelLookup));
+      await tap(t, find.textContaining('Test contacts'));
       expect(find.textContaining(tr.parcelPhoneMatch), findsOneWidget);
       await tap(t, find.text('Test contacts'));
       expect(api.writes, isEmpty);
@@ -439,6 +446,250 @@ void main() {
       await t.pumpAndSettle();
       expect(find.text(tr.parcelRecipient), findsOneWidget);
       expect(find.textContaining('Test contacts'), findsNothing);
+    },
+  );
+
+  const shipmentAddress =
+      'місто Прикладове, Уявна область, Відділення №12: тест';
+  _Farm bookable({bool structured = true, String? localCode}) {
+    final api = _Farm()..example(code: localCode);
+    api.recipient = () async => {
+      'request_id': 33,
+      'product_code': 'PART-2',
+      'name': 'Test recipients',
+      'phone': '0000000000',
+      'delivery_details': structured ? 'Alternate details' : shipmentAddress,
+      if (structured) ...{
+        'locality': 'місто Прикладове',
+        'region': 'Уявна область',
+        'np_branch': 'Відділення №12: тест',
+      },
+    };
+    api.matching = (q) async => switch (q['kind']) {
+      'cities' => [
+        {'ref': 'wrong-kind', 'name': 'Прикладове, Уявна, село'},
+        {'ref': 'wrong-region', 'name': 'Прикладове, Інша, місто'},
+        {'ref': 'city', 'name': 'Прикладове, Уявна, м.'},
+      ],
+      'branches' => [
+        {'ref': 'other-number', 'city': 'city', 'name': 'Відділення №123'},
+        {'ref': 'locker', 'city': 'city', 'name': 'Поштомат №12'},
+        {'ref': 'point', 'city': 'city', 'name': 'Відділення №12: тест'},
+      ],
+      'recipients' => [
+        {'ref': 'person', 'name': 'Test Recipients'},
+        {'ref': 'different', 'name': 'Test Recipients Two'},
+      ],
+      'contacts' => [
+        {'ref': 'missing', 'name': 'Contact'},
+        {'ref': 'number', 'name': 'Matching contact', 'phone': '380000000000'},
+      ],
+      _ => throw StateError('unexpected directory'),
+    };
+    return api;
+  }
+
+  for (final structured in [true, false]) {
+    testWidgets('automatic exact shipment, structured address = $structured', (
+      t,
+    ) async {
+      room(t);
+      final api = bookable(structured: structured);
+      await _open(t, api);
+      expect(api.directory, isEmpty);
+      await t.enterText(field(tr.parcelGross), '2,5');
+      await tap(t, find.text(tr.parcelCreate));
+      expect(t.testTextInput.isVisible, isFalse);
+      expect(value(t, tr.parcelMethod), tr.parcelNp);
+      expect(value(t, tr.parcelDescription), 'Пластик 33 PART-2 20шт');
+      expect(api.directory, hasLength(4));
+      Json call(String kind) =>
+          api.directory.singleWhere((q) => q['kind'] == kind);
+      expect(call('cities')['query'], 'Прикладове');
+      expect(call('branches')['parent'], 'city');
+      expect(call('branches')['query'], '12');
+      expect(call('contacts')['parent'], 'person');
+      final quoted = api.quotes.length;
+      expect(quoted, lessThanOrEqualTo(1));
+      await t.enterText(field('${tr.parcelQuantity} / 20'), '8');
+      await t.pump(const Duration(milliseconds: 50));
+      await t.enterText(field(tr.parcelGross), '2.6');
+      await t.pump(const Duration(milliseconds: 700));
+      await t.pumpAndSettle();
+      expect(api.quotes, hasLength(quoted + 1));
+      expect(api.quotes.last['branch'], 'point');
+      expect(api.quotes.last['units'], 8);
+      expect(value(t, tr.parcelDescription), 'Пластик 33 PART-2 8шт');
+      expect(find.textContaining('45.20'), findsOneWidget);
+      expect(api.writes, isEmpty);
+      await tap(t, find.textContaining(tr.parcelConfirm));
+      expect(find.textContaining('Пластик 33 PART-2 8шт'), findsWidgets);
+      await tap(t, find.widgetWithText(FilledButton, tr.msgConfirm));
+      final sent = api.writes.single;
+      expect(sent['create_waybill']['contact'], 'number');
+      expect(sent['create_waybill']['recipient'], 'person');
+      expect(
+        sent['recipient'].keys,
+        unorderedEquals([
+          'name',
+          'phone',
+          'delivery_method',
+          'delivery_details',
+        ]),
+      );
+    });
+  }
+
+  testWidgets('full pages and ambiguous matches wait for a selection', (
+    t,
+  ) async {
+    room(t);
+    final api = bookable();
+    final previous = api.matching!;
+    api.matching = (body) async {
+      if (body['kind'] == 'cities' && body['page'] == 1) {
+        return [
+          {'ref': 'city', 'name': 'Прикладове, Уявна, м.'},
+          for (int i = 1; i < 50; i++) {'ref': 'other$i', 'name': 'Other $i'},
+        ];
+      }
+      if (body['kind'] == 'cities') {
+        return [
+          {'ref': 'city', 'name': 'Other city'},
+        ];
+      }
+      if (body['kind'] == 'recipients') {
+        return [
+          {'ref': 'one', 'name': 'Test recipients'},
+          {'ref': 'two', 'name': 'Test recipients'},
+        ];
+      }
+      return previous(body);
+    };
+    await _open(t, api);
+    await tap(t, find.text(tr.parcelCreate));
+    expect(api.directory, hasLength(2));
+    expect(find.text(tr.parcelMoreChoices), findsOneWidget);
+    expect(find.text(tr.parcelPickManually), findsOneWidget);
+    await tap(t, find.text(tr.parcelCity));
+    await tap(t, find.byIcon(Icons.chevron_right));
+    expect(api.directory.last['page'], 2);
+    await tap(t, find.text('Other city'));
+    expect(api.directory.last['kind'], 'branches');
+    expect(find.textContaining('Other city'), findsOneWidget);
+    expect(api.writes, isEmpty);
+  });
+
+  testWidgets('stale suggestions and quotes never override manual changes', (
+    t,
+  ) async {
+    room(t);
+    final api = bookable();
+    final load = Completer<List<Json>>();
+    final previous = api.matching!;
+    api.matching = (q) => q['kind'] == 'recipients' ? load.future : previous(q);
+    final cost = Completer<Json>();
+    api.pricing = (_) => cost.future;
+    await _open(t, api);
+    await t.enterText(field(tr.parcelGross), '1');
+    await t.ensureVisible(find.text(tr.parcelCreate));
+    await t.tap(find.text(tr.parcelCreate));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 800));
+    await t.enterText(field(tr.parcelFullName), 'Changed');
+    await t.enterText(field(tr.parcelAddress), 'Manual');
+    load.complete([
+      {'ref': 'late', 'name': 'Test recipients'},
+    ]);
+    cost.complete({'cost_uah': '111.99', 'issues': []});
+    await t.pumpAndSettle();
+    expect(api.quotes, hasLength(1));
+    expect(find.textContaining('111.99'), findsNothing);
+    expect(find.text(tr.parcelCity), findsOneWidget);
+    expect(find.text(tr.parcelRecipient), findsOneWidget);
+    expect(api.directory.where((r) => r['kind'] == 'contacts'), isEmpty);
+    expect(api.writes, isEmpty);
+  });
+  testWidgets('lookup failure allows manual search, entry fetches on open', (
+    t,
+  ) async {
+    room(t);
+    final api = bookable(localCode: 'OTHER');
+    final previous = api.matching!;
+    api.matching = (q) async {
+      if (q['kind'] == 'cities' && api.directory.length == 1) {
+        throw TimeoutException('offline');
+      }
+      return previous(q);
+    };
+    await _open(t, api);
+    await t.enterText(field(tr.parcelMethod), 'Нова пошта');
+    await tap(t, find.text(tr.parcelCreate));
+    expect(value(t, tr.parcelMethod), 'Нова пошта');
+    expect(value(t, tr.parcelDescription), isEmpty);
+    expect(find.text(tr.parcelLookupFailed), findsOneWidget);
+    await tap(t, find.text(tr.parcelCity));
+    expect(api.directory.last['query'], 'Прикладове');
+    expect(find.text(tr.parcelLocationMatch), findsOneWidget);
+    await tap(t, find.text('Прикладове, Уявна, м.'));
+    expect(api.directory.last['parent'], 'city');
+    expect(api.writes, isEmpty);
+  });
+  testWidgets('another request cannot provide product or directory hints', (
+    t,
+  ) async {
+    room(t);
+    final api = bookable();
+    api.recipient = () async => {
+      'request_id': 34,
+      'product_code': 'OTHER',
+      'name': 'Others',
+      'locality': 'місто Прикладове',
+    };
+    await _open(t, api);
+    await tap(t, find.text(tr.parcelCreate));
+    expect(api.directory, isEmpty);
+    expect(value(t, tr.parcelDescription), isEmpty);
+    expect(value(t, tr.parcelFullName), isEmpty);
+  });
+  testWidgets(
+    'a late match does not overwrite edits or select a phone mismatch',
+    (t) async {
+      room(t);
+      final api = bookable();
+      final answer = Completer<Json?>();
+      api.recipient = () => answer.future;
+      final previous = api.matching!;
+      api.matching = (q) async => q['kind'] == 'contacts'
+          ? [
+              {'ref': 'wrong', 'name': 'Wrong', 'phone': '380000000001'},
+            ]
+          : await previous(q);
+      // A sync hold lets the operator edit the form before asking DrukArmy.
+      api.da!['sync_held'] = true;
+      await _open(t, api);
+      await tap(t, find.text(tr.parcelCreate));
+      await t.enterText(field(tr.parcelDescription), 'Custom heading');
+      await t.ensureVisible(find.text(tr.parcelFromDa));
+      await t.tap(find.text(tr.parcelFromDa));
+      await t.pump();
+      await t.enterText(field(tr.parcelAddress), 'Manual');
+      answer.complete({
+        'request_id': 33,
+        'product_code': 'PART-2',
+        'locality': 'місто Прикладове',
+        'region': 'Уявна область',
+        'np_branch': 'Відділення №12',
+        'name': 'Test recipients',
+        'phone': '0000000000',
+      });
+      await t.pumpAndSettle();
+      expect(value(t, tr.parcelAddress), 'Manual');
+      expect(value(t, tr.parcelDescription), 'Custom heading');
+      expect(api.directory.map((q) => q['kind']), ['recipients', 'contacts']);
+      expect(find.text(tr.parcelContact), findsOneWidget);
+      expect(find.text(tr.parcelPickManually), findsOneWidget);
+      expect(api.writes, isEmpty);
     },
   );
 
@@ -718,15 +969,17 @@ void main() {
       tr.parcelContact: 'contacts',
     }.entries) {
       await tap(find.text(e.key));
-      await t.enterText(
-        find.descendant(
-          of: find.byType(AlertDialog),
-          matching: find.byType(TextField),
-        ),
-        'test',
-      );
-      await t.pumpAndSettle();
-      await tap(find.widgetWithText(FilledButton, tr.parcelLookup));
+      if (e.value != 'contacts') {
+        await t.enterText(
+          find.descendant(
+            of: find.byType(AlertDialog),
+            matching: find.byType(TextField),
+          ),
+          'test',
+        );
+        await t.pumpAndSettle();
+        await tap(find.byTooltip(tr.parcelLookup));
+      }
       await tap(find.text('Test ${e.value}'));
     }
     await t.enterText(
