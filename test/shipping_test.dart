@@ -125,7 +125,7 @@ class _Farm extends Fake implements BamDude {
       return <String, dynamic>{
         'configured': auto,
         'origins': <Json>[
-          if (auto) {'name': 'Depot'},
+          if (auto) {'name': 'Depot', 'declared_uah': 500},
         ],
         'creation_enabled': auto,
       };
@@ -256,7 +256,7 @@ class _Farm extends Fake implements BamDude {
       return <String, dynamic>{
         'cost_uah': '45.20',
         'issues': [],
-        'declared_uah': 50,
+        'declared_uah': body['declared_uah'],
         'payer': 'Sender',
       };
     }
@@ -511,6 +511,7 @@ void main() {
       await t.pump(const Duration(milliseconds: 700));
       await t.pumpAndSettle();
       expect(find.text(needWeight), findsNothing);
+      expect(api.quotes.single['declared_uah'], 500);
       expect(api.quotes.single['packing']['groups'].single['name'], generated);
       await tap(t, find.text(tr.parcelReport));
       expect(find.text(tr.parcelNeedPhoto), findsOneWidget);
@@ -523,6 +524,7 @@ void main() {
       final sent = api.writes.single;
       expect(sent['packing'], api.quotes.single['packing']);
       expect(sent['create_waybill']['route']['packing'], sent['packing']);
+      expect(sent['create_waybill']['route']['declared_uah'], 500);
       expect(sent['packing']['groups'].single['count'], 3);
     },
   );
@@ -658,6 +660,37 @@ void main() {
     expect(find.textContaining('Other city'), findsOneWidget);
     expect(api.writes, isEmpty);
   });
+
+  testWidgets(
+    'changing one shipment total invalidates the price and shows carrier limits',
+    (t) async {
+      room(t);
+      final api = bookable();
+      await _open(t, api);
+      await t.enterText(field(tr.parcelGross), '1');
+      await tap(t, find.text(tr.parcelCreate));
+      await t.pump(const Duration(milliseconds: 800));
+      await t.pumpAndSettle();
+      expect(api.quotes.last['declared_uah'], 500);
+      await t.enterText(field(tr.parcelNPValueInput), '');
+      await t.pumpAndSettle();
+      expect(find.textContaining('45.20'), findsNothing);
+      expect(find.text(tr.parcelNPInvalidValue), findsWidgets);
+      api.pricing = (b) async => {
+        'declared_uah': b['declared_uah'],
+        'cost_uah': null,
+        'payer': 'Sender',
+        'issues': ['RateLimited'],
+      };
+      await t.enterText(field(tr.parcelNPValueInput), '650');
+      await t.pump(const Duration(milliseconds: 800));
+      await t.pumpAndSettle();
+      expect(api.quotes.last['declared_uah'], 650);
+      expect(find.textContaining(tr.parcelNPRateLimited), findsWidgets);
+      expect(find.textContaining('— ₴'), findsNothing);
+      expect(api.writes, isEmpty);
+    },
+  );
 
   testWidgets('stale suggestions and quotes never override manual changes', (
     t,

@@ -377,6 +377,17 @@ class _ShipmentState extends State<Shipment> {
   final groups = <Json>[];
   List<Json> boxes = [], origins = [], profiles = [];
   String? origin, profile, keyResult;
+  String? declaredEdit;
+  int? get defaultValue =>
+      origins.firstWhereOrNull((o) => o['name'] == origin)?['declared_uah']
+          as int?;
+  int? get declared {
+    final s = declaredEdit ?? defaultValue?.toString() ?? '';
+    if (!RegExp(r'^[0-9]+$').hasMatch(s)) return null;
+    final amount = int.tryParse(s);
+    return amount != null && amount >= 1 && amount <= 1000000 ? amount : null;
+  }
+
   bool configured = false;
 
   Future<void> checkKey() => work(() async {
@@ -655,6 +666,9 @@ class _ShipmentState extends State<Shipment> {
     final problem = packingProblem;
     if (problem != null) return problem;
     if (origin == null) return tr.parcelSetup;
+    if (defaultValue != null && declared == null) {
+      return tr.parcelNPInvalidValue;
+    }
     if (targets['cities'] == null) return missing('cities', tr.parcelCity);
     if (targets['branches'] == null) {
       return missing('branches', tr.parcelBranch);
@@ -663,6 +677,15 @@ class _ShipmentState extends State<Shipment> {
   }
 
   String issueText(Object? issue) => switch (issue) {
+    'RateLimited' => tr.parcelNPRateLimited,
+    'KeyDenied' => tr.parcelNPKeyDenied,
+    'OriginRejected' => tr.parcelNPOriginRejected,
+    'DestinationRejected' => tr.parcelNPDestinationRejected,
+    'PriceRejected' => tr.parcelNPPriceRejected,
+    'OriginUnavailable' => tr.parcelNPOriginUnavailable,
+    'DestinationUnavailable' => tr.parcelNPDestinationUnavailable,
+    'PriceUnavailable' => tr.parcelNPPriceUnavailable,
+    'AssessmentMismatch' => tr.parcelNPAssessmentMismatch,
     'SendingBranch' => tr.parcelSendBranch,
     'ReceivingBranch' => tr.parcelReceiveBranch,
     'SendingWeight' || 'SendingPlace' || 'SendingSize' => tr.parcelSendLimit,
@@ -694,6 +717,9 @@ class _ShipmentState extends State<Shipment> {
       if (estimate == null) return tr.parcelNeedQuote;
       final issues = estimate!['issues'] as List;
       if (issues.isNotEmpty) return issueText(issues.first);
+      if (defaultValue != null && estimate!['declared_uah'] != declared) {
+        return tr.parcelNPAssessmentMismatch;
+      }
       if (estimate!['cost_uah'] == null) return tr.parcelQuoteFailed;
     } else if (!_number.hasMatch(number)) {
       return tr.parcelNeedTtn;
@@ -719,6 +745,7 @@ class _ShipmentState extends State<Shipment> {
   );
   Json get route => {
     'origin': origin,
+    if (defaultValue != null) 'declared_uah': declared,
     'city': targets['cities']?['ref'],
     'branch': targets['branches']?['ref'],
     'units': units,
@@ -1144,7 +1171,10 @@ class _ShipmentState extends State<Shipment> {
 
   String get price {
     final q = estimate!;
-    return "${tr.parcelEstimate} ${q['cost_uah'] ?? '—'} ₴ · ${q['payer'] == 'Sender' ? tr.parcelSender : tr.parcelRecipient}\n${tr.parcelValue} ${q['declared_uah']} ₴\n${(q['issues'] as List).map(issueText).toSet().join(' ')}";
+    final delivery = q['cost_uah'] == null
+        ? tr.parcelNPUnknownPrice
+        : "${tr.parcelEstimate} ${q['cost_uah']} ₴";
+    return "$delivery · ${q['payer'] == 'Sender' ? tr.parcelSender : tr.parcelRecipient}\n${tr.parcelValue} ${q['declared_uah']} ₴\n${(q['issues'] as List).map(issueText).toSet().join(' ')}";
   }
 
   Widget deliveryCard() {
@@ -1523,10 +1553,26 @@ class _ShipmentState extends State<Shipment> {
                           title: Text(tr.parcelQuote),
                           tilePadding: EdgeInsets.zero,
                           children: [
-                            _choice<String>(tr.parcelOrigin, origin, {
-                              for (final o in origins)
-                                o['name'] as String: o['name'] as String,
-                            }, (v) => change(() => origin = v)),
+                            _choice<String>(
+                              tr.parcelOrigin,
+                              origin,
+                              {
+                                for (final o in origins)
+                                  o['name'] as String: o['name'] as String,
+                              },
+                              (v) => change(() {
+                                origin = v;
+                                declaredEdit = null;
+                              }),
+                            ),
+                            if (defaultValue != null)
+                              _input(
+                                tr.parcelNPValueInput,
+                                declaredEdit ?? defaultValue.toString(),
+                                (v) => change(() => declaredEdit = v),
+                                digits: true,
+                                key: ValueKey((origin, defaultValue)),
+                              ),
                             if (create && suggested.isNotEmpty)
                               Text(tr.parcelVerifyMatches),
                             pick('cities', tr.parcelCity, child: 'branches'),
