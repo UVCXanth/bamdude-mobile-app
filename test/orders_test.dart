@@ -7,6 +7,24 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 class _Farm extends Fake implements BamDude {
+  @override
+  String? sessionId = 'session';
+  @override
+  String key = '';
+  int? plan;
+  @override
+  Future<dynamic> setOrderQuantity(
+    int id,
+    int line,
+    int quantity,
+    Active active,
+  ) async {
+    expect(active(), isTrue);
+    expect((id, line, plan), (2, 7, 100));
+    plan = quantity;
+    return readPath('projects/2');
+  }
+
   String token = 'a' * 64;
   int held = 60;
   int? reserved = 4;
@@ -95,27 +113,44 @@ class _Farm extends Fake implements BamDude {
     }
     if (path == 'projects/2/fulfilment') {
       return {
+        if (plan != null)
+          'seen': <String, dynamic>{'issue_id': 4, 'write_off_id': 0},
         'closes_to_stock': toStock,
         'customer_id': 5,
         'recipient': {'name': 'Ігор'},
         'can_assemble': 0,
         'can_receive': 31,
         'lines': [
-          {
-            'line_id': 7,
-            'product_name': 'Вал',
-            'mode': 'parts',
-            'parts': [
-              {
-                'part_id': 55,
-                'name': 'Гвинт',
-                'wanted': 100,
-                'held': held,
-                'issued': 0,
-                'can_receive': 31,
-              },
-            ],
-          },
+          if (plan != null)
+            <String, dynamic>{
+              'line_id': 7,
+              'product_id': 6,
+              'product_name': 'Gear',
+              'mode': 'product',
+              'ordered': plan,
+              'issued': 40,
+              'held': 0,
+              'can_receive': plan! - 40,
+              'can_assemble': 0,
+              'over': 125 - plan!,
+              'parts': <Json>[],
+            }
+          else
+            {
+              'line_id': 7,
+              'product_name': 'Вал',
+              'mode': 'parts',
+              'parts': [
+                {
+                  'part_id': 55,
+                  'name': 'Гвинт',
+                  'wanted': 100,
+                  'held': held,
+                  'issued': 0,
+                  'can_receive': 31,
+                },
+              ],
+            },
         ],
       };
     }
@@ -204,6 +239,26 @@ Future<void> box(WidgetTester t) async {
 }
 
 void main() {
+  testWidgets(
+    'partially issued order only grows by the extra units in this batch',
+    (t) async {
+      final api = await _show(t)
+        ..plan = 100;
+      await tap(t, 'Склад');
+      await tap(t, 'Видати · до 85');
+      await quantity(t, '75');
+      await tap(t, 'Перевірити');
+      expect(find.textContaining('100 → 115 (+15)'), findsOneWidget);
+      expect(api.plan, 100);
+      expect(api.writes, isEmpty);
+      await tap(t, 'Підтвердити');
+      expect(api.plan, 115);
+      expect(api.writes.single.$2['lines'], [
+        {'line_id': 7, 'receive': 75, 'issue': 75},
+      ]);
+      expect(api.writes.single.$2['seen'], {'issue_id': 4, 'write_off_id': 0});
+    },
+  );
   testWidgets('stale order reloads before entering a recount', (t) async {
     final api = await _show(t);
     api.name = 'Оновлене замовлення';
@@ -294,10 +349,33 @@ void main() {
     expect(api.writes, isEmpty);
     expect(find.text(changed.message), findsOneWidget);
   });
+  for (final held in [0, 60]) {
+    testWidgets('direct issue receives only the missing parts, held=$held', (
+      t,
+    ) async {
+      final api = await _show(t)
+        ..held = held;
+      await tap(t, 'Склад');
+      await tap(t, 'Видати · до ${held + 31}');
+      await quantity(t, '${held + 20}');
+      await tap(t, 'Перевірити');
+      expect(find.textContaining('Прийняти автоматично: 20'), findsOneWidget);
+      expect(api.writes, isEmpty);
+      await tap(t, 'Підтвердити');
+      expect(api.writes.single.$2['lines'], [
+        {
+          'line_id': 7,
+          'parts': [
+            {'part_id': 55, 'receive': 20, 'issue': held + 20},
+          ],
+        },
+      ]);
+    });
+  }
   testWidgets('stale feed blocks confirmed issue', (t) async {
     final api = await _show(t);
     await tap(t, 'Склад');
-    await tap(t, 'Видати · до 60');
+    await tap(t, 'Видати · до 91');
     await quantity(t, '12');
     await tap(t, 'Перевірити');
     api.fresh.value = false;
@@ -309,7 +387,7 @@ void main() {
   ) async {
     final api = await _show(t);
     await tap(t, 'Склад');
-    await tap(t, 'Видати · до 60');
+    await tap(t, 'Видати · до 91');
     await quantity(t, '12');
     await tap(t, 'Перевірити');
     api.held = 58;
@@ -325,7 +403,7 @@ void main() {
       final api = await _show(t);
       api.timedOut = issue;
       await tap(t, 'Склад');
-      await tap(t, issue ? 'Видати · до 60' : 'Прийняти · до 31');
+      await tap(t, issue ? 'Видати · до 91' : 'Прийняти · до 31');
       await quantity(t, '12');
       await tap(t, 'Перевірити');
       expect(api.writes, isEmpty);

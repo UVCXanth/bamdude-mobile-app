@@ -593,15 +593,16 @@ class _OrdersPageState extends State<OrdersPage> {
         (item['wanted'] ?? item['ordered']).toString(),
       ),
     );
+    final available = issue ? issueLimit(item) : 0;
     final limits = <String, int>{
+      if (issue) 'issue': available,
       if (part == null) 'assemble': line['can_assemble'],
       'receive': item['can_receive'],
-      if (issue) 'issue': item['held'],
     };
     yield Wrap(
       spacing: 8,
       children: [
-        if (issue && state['seen'] is Json && (item['held'] as int) > 0)
+        if (available > 0 && state['seen'] is Json)
           FilledButton.tonalIcon(
             onPressed: editable
                 ? () => shipment(order, state, line, part)
@@ -636,23 +637,34 @@ class _OrdersPageState extends State<OrdersPage> {
                               (who).toString(),
                             )
                           : tr.msgConfirmOnlyTheQuantityYouPhysicallyChecked;
-                      final entry = await ask(action, '$title\n$info', [
-                        n,
-                      ], waybill: issuing);
+                      final entry = await ask(
+                        action,
+                        '$title\n$info',
+                        [n],
+                        waybill: issuing,
+                        breakdownFor: issuing
+                            ? (units) => issueBreakdown(order, item, units)
+                            : null,
+                      );
                       if (entry == null || !mounted) return;
                       final Json body = {
                         'lines': [
-                          {
-                            'line_id': line['line_id'],
-                            if (part == null)
-                              e.key: n.actual
-                            else
-                              'parts': [
-                                {'part_id': part['part_id'], e.key: n.actual},
-                              ],
-                          },
+                          if (issuing)
+                            issueLine(line, part, n.actual)
+                          else
+                            {
+                              'line_id': line['line_id'],
+                              if (part == null)
+                                e.key: n.actual
+                              else
+                                'parts': [
+                                  {'part_id': part['part_id'], e.key: n.actual},
+                                ],
+                            },
                         ],
                         if (issuing) 'recipient': recipient,
+                        if (issuing && state['seen'] is Json)
+                          'seen': documentsSeen(state['seen']),
                         if (entry.isNotEmpty) 'waybill': entry,
                         'complete': false,
                       };
@@ -666,12 +678,15 @@ class _OrdersPageState extends State<OrdersPage> {
                           (title).toString(),
                           (action).toString(),
                           (n.actual).toString(),
-                          (info).toString(),
+                          issuing
+                              ? '${issueBreakdown(order, item, n.actual)}\n$info'
+                              : info,
                           (entry.isEmpty
                                   ? ''
                                   : tr.msgWaybill((entry).toString()))
                               .toString(),
                         ),
+                        issueProduct: issuing && part == null ? line : null,
                       );
                     },
               child: Text(
@@ -925,10 +940,12 @@ class _OrdersPageState extends State<OrdersPage> {
     List<_Count> fields, {
     bool reason = false,
     bool waybill = false,
+    String Function(int)? breakdownFor,
   }) {
     final form = GlobalKey<FormState>();
     String extra = '';
     String? error;
+    String? breakdown;
     return showDialog<String>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -971,7 +988,21 @@ class _OrdersPageState extends State<OrdersPage> {
                       return null;
                     },
                     onSaved: (v) => f.actual = int.parse(v!.trim(), radix: 10),
+                    onChanged: breakdownFor == null
+                        ? null
+                        : (v) {
+                            final units = int.tryParse(v.trim(), radix: 10);
+                            update(
+                              () => breakdown =
+                                  units != null &&
+                                      units >= f.min &&
+                                      units <= f.max
+                                  ? breakdownFor(units)
+                                  : null,
+                            );
+                          },
                   ),
+                  if (breakdown != null) Text(breakdown!),
                 ],
                 if (reason || waybill)
                   TextFormField(
@@ -1020,9 +1051,11 @@ class _OrdersPageState extends State<OrdersPage> {
     String action,
     String summary, {
     String? writePath,
+    Json? issueProduct,
   }) async {
     final before = data;
     var attempted = false;
+    final countdown = ValueNotifier(0);
     final sent = await perform(
       context,
       action,
@@ -1040,6 +1073,17 @@ class _OrdersPageState extends State<OrdersPage> {
             !eq.equals(snapshot, await widget.api.readPath(url)) ||
             !ready()) {
           throw changed;
+        }
+        if (issueProduct != null) {
+          await prepareIssue(
+            widget.api,
+            order,
+            snapshot,
+            issueProduct,
+            body['lines'].single['issue'],
+            ready,
+            countdown,
+          );
         }
         try {
           final result = await widget.api.postPath(
@@ -1066,6 +1110,7 @@ class _OrdersPageState extends State<OrdersPage> {
       onFailure: (_) {
         if (mounted) reload();
       },
+      countdown: countdown,
     );
     if (sent && mounted) reload();
   }

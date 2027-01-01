@@ -16,10 +16,51 @@ class _Farm extends Fake implements BamDude {
   bool auto = false, old = false, lost = false, stale = false;
   final Json order = {'id': 3, 'code': 'OR-3', 'status': 'active'};
   final Json line = {'line_id': 5, 'held': 20, 'product_name': 'Gear'};
+  int? target;
+  int syncs = 0;
+  bool refused = false, delaySync = false, drift = false, disconnected = false;
+  void surplus() {
+    order['drukarmy_request_id'] = 33;
+    line.addAll({
+      'product_id': 12,
+      'mode': 'product',
+      'ordered': 1400,
+      'issued': 0,
+      'can_receive': 1380,
+      'over': 60,
+      'can_assemble': 0,
+    });
+  }
+
+  @override
+  Future<dynamic> setOrderQuantity(
+    int id,
+    int row,
+    int quantity,
+    Active active,
+  ) async {
+    expect(active(), isTrue);
+    expect((id, row, target), (3, 5, null));
+    target = quantity;
+    return order;
+  }
+
   Json get stock => {
+    'closes_to_stock': false,
     'recipient': {'name': 'Test'},
     'seen': {'issue_id': stale ? 9 : 0, 'write_off_id': 0},
-    'lines': [line],
+    'lines': [
+      if (target == null)
+        line
+      else
+        <String, dynamic>{
+          ...line,
+          'ordered': target,
+          'can_receive': target! - 20,
+          'over': 1460 - target!,
+          if (drift) 'issued': 1,
+        },
+    ],
   };
   final writes = <Json>[];
   int checks = 0;
@@ -42,6 +83,12 @@ class _Farm extends Fake implements BamDude {
   Future<dynamic> readPath(String path, {String? identity}) async {
     if (old) throw const FarmError('old', 404);
     if (path == 'projects/3') return order;
+    if (path == 'drukarmy/orders/3') {
+      return <String, dynamic>{
+        'shipping': {'product_id': 12},
+        'take': {'ours': 1400, 'reserved': 1500, 'correction': -100},
+      };
+    }
     if (path == 'projects/3/fulfilment') return stock;
     if (path == 'nova-poshta/origins') {
       return <String, dynamic>{
@@ -131,6 +178,27 @@ class _Farm extends Fake implements BamDude {
     bool Function()? active,
   }) async {
     expect(active!(), isTrue);
+    if (path == 'drukarmy/orders/3/read') {
+      syncs++;
+      final sending = delaySync && syncs == 2;
+      return <String, dynamic>{
+        'request_id': 33,
+        'mine': true,
+        'sync_held': false,
+        'shipping': {'product_id': 12},
+        'take': <String, dynamic>{
+          'take_id': 100,
+          'state': 'accepted',
+          'connected': !disconnected,
+          'read_at': 'read-$syncs',
+          'shipped': 100,
+          'correction': -100,
+          'reserved': refused || sending ? 1500 : (target ?? 1400) + 100,
+          'ours': target ?? 1400,
+          'sending': sending ? target! + 100 : null,
+        },
+      };
+    }
     if (path == 'nova-poshta/key/check') {
       checks++;
       expect(body, isEmpty);
@@ -174,7 +242,7 @@ Future<void> _open(WidgetTester t, _Farm farm) async {
   await t.pumpAndSettle();
 }
 
-Future<void> _fill(WidgetTester t) async {
+Future<void> _fill(WidgetTester t, {int limit = 20, int units = 15}) async {
   Future<void> set(String label, String value) async {
     final field = find.widgetWithText(TextFormField, label);
     await t.ensureVisible(field);
@@ -182,17 +250,86 @@ Future<void> _fill(WidgetTester t) async {
     await t.pumpAndSettle();
   }
 
-  await set('${tr.parcelQuantity} / 20', '15');
+  await set('${tr.parcelQuantity} / $limit', '$units');
   await set(tr.parcelCount, '5');
   await set(tr.parcelGross, '30000');
   await set(tr.parcelManual, '20450000000001');
   await t.tap(find.textContaining(tr.parcelConfirm));
   await t.pumpAndSettle();
+  if (units == 1440) {
+    expect(find.textContaining('1400 → 1440 (+40)'), findsWidgets);
+  }
   await t.tap(find.widgetWithText(FilledButton, tr.msgConfirm));
   await t.pumpAndSettle();
 }
 
 void main() {
+  test(
+    'actual surplus respects earlier issues and excludes unassembled kits',
+    () {
+      final line = (_Farm()..surplus()).line
+        ..addAll({'issued': 400, 'can_receive': 980});
+      expect(issueLimit(line), 1060);
+      expect(() => issueLine(line, null, 1061), throwsRangeError);
+      expect(issueLimit({...line, 'can_assemble': 1}), 1000);
+      expect(issueLimit({...line, 'mode': 'parts'}), 1000);
+      expect(issueLimit({...line, 'over': null}), 1000);
+    },
+  );
+  for (final scenario in [
+    'confirmed',
+    'deferred',
+    'cancelled',
+    'refused',
+    'drift',
+    'disconnected',
+    'within plan',
+  ]) {
+    testWidgets('shipment with printed surplus - $scenario', (t) async {
+      final api = _Farm()
+        ..surplus()
+        ..delaySync = ['deferred', 'cancelled'].contains(scenario)
+        ..refused = scenario == 'refused'
+        ..drift = scenario == 'drift'
+        ..disconnected = scenario == 'disconnected';
+      await _open(t, api);
+      final normal = scenario == 'within plan';
+      await _fill(t, limit: 1460, units: normal ? 1400 : 1440);
+      if (api.delaySync) {
+        expect(api.writes, isEmpty);
+        expect(api.syncs, 2);
+        if (scenario == 'cancelled') await t.tap(find.text(tr.issueStop));
+        await t.pump(const Duration(seconds: 62));
+        await t.pumpAndSettle();
+      }
+      expect(api.target, normal || api.disconnected ? null : 1440);
+      if (normal || ['confirmed', 'deferred'].contains(scenario)) {
+        expect(api.writes.single['lines'], [
+          {
+            'line_id': 5,
+            'receive': normal ? 1380 : 1420,
+            'issue': normal ? 1400 : 1440,
+          },
+        ]);
+        expect(
+          api.syncs,
+          normal
+              ? 0
+              : api.delaySync
+              ? 3
+              : 2,
+        );
+      } else {
+        expect(api.writes, isEmpty);
+        expect(
+          find.textContaining(
+            api.disconnected ? tr.issuePending : tr.issueCheckPlan,
+          ),
+          findsOneWidget,
+        );
+      }
+    });
+  }
   testWidgets('check the saved key on demand without booking', (t) async {
     final api = _Farm()..auto = true;
     await _open(t, api);
@@ -203,7 +340,8 @@ void main() {
       200,
       scrollable: find.byType(Scrollable).first,
     );
-    await t.ensureVisible(check);
+    await Scrollable.ensureVisible(t.element(check), alignment: 0.5);
+    await t.pumpAndSettle();
     await t.tap(check);
     await t.pumpAndSettle();
     expect(api.checks, 1);
@@ -311,6 +449,7 @@ void main() {
     addTearDown(t.view.resetPhysicalSize);
     addTearDown(t.view.resetDevicePixelRatio);
     final api = _Farm()..auto = true;
+    api.line.addAll({'held': 0, 'can_receive': 20});
     await _open(t, api);
     Future<void> tap(Finder f) async {
       await t.ensureVisible(f);
@@ -350,6 +489,9 @@ void main() {
     await tap(find.textContaining(tr.parcelConfirm));
     await tap(find.widgetWithText(FilledButton, tr.msgConfirm));
     final booking = api.writes.single['create_waybill'];
+    expect(api.writes.single['lines'], [
+      {'line_id': 5, 'receive': 20, 'issue': 20},
+    ]);
     expect(booking['expected_uah'], '45.20');
     expect(booking['contact'], 'ref-contacts');
     expect(booking['route']['branch'], 'ref-branches');

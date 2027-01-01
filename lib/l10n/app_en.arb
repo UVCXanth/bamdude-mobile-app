@@ -1641,6 +1641,22 @@
   "parcelLogin": "Sign in with a BamDude user account to access personal shipping settings.",
   "parcelUnsupported": "Shipping unavailable. Check server version and order and stock permissions. Standard issue is still available.",
   "parcelQuantity": "Units to issue",
+  "issueSources": "From reserve: {held} · Receive automatically: {receive}",
+  "@issueSources": {
+    "placeholders": {
+      "held": {"type": "String"},
+      "receive": {"type": "String"}
+    }
+  },
+  "issueOver": "Plan {before} → {after} (+{extra}). The larger plan stays if dispatch stops.",
+  "@issueOver": {"placeholders":{"before":{"type":"String"},"after":{"type":"String"},"extra":{"type":"String"}}},
+  "issueTake": "Increase the DrukArmy take by {extra}. Allow about a minute for confirmation.",
+  "@issueTake": {"placeholders":{"extra":{"type":"String"}}},
+  "issueWait": "Waiting for DrukArmy · {seconds} s until recheck. Keep this screen open.",
+  "@issueWait": {"placeholders":{"seconds":{"type":"String"}}},
+  "issueStop": "Stop dispatch",
+  "issuePending": "Check the DrukArmy quantity and connection. Nothing issued.",
+  "issueCheckPlan": "Nothing issued. The plan may have changed. Refresh the order before retrying.",
   "parcelGroup": "Identical parcels",
   "parcelBox": "Box",
   "parcelAdd": "Another group",
