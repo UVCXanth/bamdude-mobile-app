@@ -15,6 +15,25 @@ part 'dispatches.dart';
 
 const _np = 'nova-poshta';
 const _uuid = Uuid();
+const _deliveryFields = [
+  'name',
+  'phone',
+  'delivery_method',
+  'delivery_details',
+];
+
+String? _uaPhone(String? value) {
+  final raw = value?.trim().replaceAll(RegExp(r'[\s()-]'), '') ?? '';
+  if (RegExp(r'^0[0-9]{9}$').hasMatch(raw)) return '38$raw';
+  if (RegExp(r'^\+?380[0-9]{9}$').hasMatch(raw)) {
+    return raw.replaceFirst('+', '');
+  }
+  return null;
+}
+
+String _text(String? value) =>
+    (value ?? '').trim().replaceAll(RegExp(r'\s+'), ' ');
+
 final _number = RegExp(r'^[0-9]{14}$');
 String _join(Iterable<Object?> values) =>
     values.where((v) => v != null && v != '').join(' · ');
@@ -232,8 +251,38 @@ Json documentsSeen(Json seen) => {
   'write_off_id': seen['write_off_id'],
 };
 
+// The API stores integer millimetres and grams. Parse decimal digits directly:
+// a rounded weight or a truncated box dimension can change a carrier quote.
+int? _scaled(String input, int decimals) {
+  final parts = input.trim().replaceAll(',', '.').split('.');
+  if (parts.length > 2 || parts.any((v) => !RegExp(r'^[0-9]+$').hasMatch(v))) {
+    return null;
+  }
+  final fraction = parts.length == 1 ? '' : parts.last;
+  if (fraction.length > decimals || parts.first.length > 6) return null;
+  return int.tryParse(
+    parts.first + fraction.padRight(decimals, '0'),
+    radix: 10,
+  );
+}
+
+int? parcelMillimetres(String cm) => _scaled(cm, 1);
+int? parcelGrams(String kg) => _scaled(kg, 3);
+
+String _displayUnits(int value, int decimals) {
+  final digits = '$value'.padLeft(decimals + 1, '0');
+  final end = digits.length - decimals;
+  final suffix = digits.substring(end).replaceFirst(RegExp(r'0+$'), '');
+  final mark = tr.localeName == 'uk' ? ',' : '.';
+  return digits.substring(0, end) + (suffix.isEmpty ? '' : '$mark$suffix');
+}
+
 String _boxSize(Json box) => tr.parcelBoxSize(
-  "${box['length_mm']} × ${box['width_mm']} × ${box['height_mm']}",
+  [
+    'length_mm',
+    'width_mm',
+    'height_mm',
+  ].map((k) => _displayUnits(box[k], 1)).join(' × '),
 );
 
 Widget _choice<T extends Object>(
@@ -342,9 +391,133 @@ class _ShipmentState extends State<Shipment> {
     };
   });
   Json? da, estimate;
+  bool get linked => widget.order['drukarmy_request_id'] != null;
+  final fields = <String, TextEditingController>{};
+  final edited = <String>{};
+  bool loadingRecipient = false, recipientFound = false;
+  String? remark;
+  String get deliveryName => _text(fields['name']!.text);
+  String? get phone => _uaPhone(fields['phone']!.text);
+  bool get wrongContact {
+    final other = targets['contacts']?['phone'] as String?;
+    return other != null && _uaPhone(other) != phone;
+  }
+
+  bool get canAskRecipient {
+    final shipping = da?['shipping'];
+    return linked &&
+        da?['request_id'] == widget.order['drukarmy_request_id'] &&
+        shipping is Json &&
+        shipping['why_not'] != 'not_connected' &&
+        (shipping['product_id'] == null ||
+            shipping['product_id'] == widget.line['product_id']) &&
+        (da?['line_id'] == null || da?['line_id'] == widget.line['line_id']);
+  }
+
+  Json get recipient {
+    final output = <String, dynamic>{
+      if (!linked) ...widget.state['recipient'] as Json,
+      for (final field in fields.entries)
+        field.key: field.value.text.trim().isEmpty
+            ? null
+            : field.value.text.trim(),
+    };
+    if (edited.contains('name') || edited.contains('phone')) {
+      output.remove('contact_id');
+    }
+    if (phone != null) output['phone'] = phone;
+    return output;
+  }
+
+  void clearLookup(String field) {
+    if (field == 'name' || field == 'phone') {
+      targets.remove('recipients');
+      targets.remove('contacts');
+    } else {
+      targets.remove('cities');
+      targets.remove('branches');
+    }
+  }
+
+  Future<void> readRecipient({bool pressed = false}) async {
+    if (loadingRecipient || !canAskRecipient || !ready() || busy) return;
+    final held = da?['sync_held'] != false;
+    if (held && !pressed) return;
+    setState(() => loadingRecipient = true);
+    Json? answer;
+    try {
+      final path = 'drukarmy/orders/$orderId/recipient';
+      final found = await api.readPath(
+        pressed && held ? '$path?pressed=true' : path,
+      );
+      if (found is Json &&
+          [
+            ..._deliveryFields,
+            'rest',
+          ].every((k) => found[k] == null || found[k] is String) &&
+          _deliveryFields.any((k) => _text(found[k]).isNotEmpty)) {
+        answer = found;
+      }
+    } catch (_) {
+      // Never substitute the Workshop customer's address, or expose a server response.
+    }
+    if (!mounted) return;
+    setState(() {
+      loadingRecipient = false;
+      if (!ready()) return;
+      recipientFound = answer != null;
+      remark = answer?['rest'];
+      for (final field in _deliveryFields) {
+        if (edited.contains(field)) continue;
+        final value = _text(answer?[field]);
+        if (fields[field]!.text != value) {
+          clearLookup(field);
+          fields[field]!.text = value;
+        }
+      }
+      estimate = null;
+    });
+  }
+
+  @override
+  void dispose() {
+    contents.dispose();
+    for (final controller in fields.values) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
   final selected = <int>{};
   final targets = <String, Json>{};
-  String number = '', description = '';
+  String number = '';
+  final contents = TextEditingController();
+  bool descriptionEdited = false;
+  String get description => contents.text.trim();
+
+  void suggestContents() {
+    if (descriptionEdited) return;
+    final request = widget.order['drukarmy_request_id'];
+    final shipping = da?['shipping'];
+    final code = shipping?['product_code'];
+    if (request is! int ||
+        request <= 0 ||
+        da?['request_id'] != request ||
+        widget.part != null ||
+        !validUnits ||
+        shipping?['product_id'] == null ||
+        shipping['product_id'] != widget.line['product_id'] ||
+        (da?['line_id'] != null && da?['line_id'] != widget.line['line_id']) ||
+        code is! String ||
+        _text(code).isEmpty) {
+      contents.clear();
+      return;
+    }
+    // This text travels with the carrier, not with the app's language.
+    final title = 'Пластик $request ${_text(code)} $unitsшт';
+    contents.text = title.runes.length <= 100 ? title : '';
+  }
+
   bool report = false,
       create = false,
       enabled = false,
@@ -374,12 +547,17 @@ class _ShipmentState extends State<Shipment> {
   bool get valid =>
       packed &&
       validUnits &&
+      !loadingRecipient &&
       (!report || selected.isNotEmpty) &&
       (create
           ? (enabled &&
                 canQuote &&
+                targets['recipients'] != null &&
                 targets['contacts'] != null &&
-                description.trim().length >= 2 &&
+                phone != null &&
+                !wrongContact &&
+                description.trim().runes.length >= 2 &&
+                description.trim().runes.length <= 100 &&
                 estimate?['cost_uah'] != null &&
                 (estimate!['issues'] as List).isEmpty)
           : _number.hasMatch(number));
@@ -394,6 +572,13 @@ class _ShipmentState extends State<Shipment> {
   @override
   void initState() {
     super.initState();
+    // An order linked to PrintArmy is often filed under a generic customer.
+    // Its contact must never become this parcel's recipient, even on timeout.
+    for (final field in _deliveryFields) {
+      fields[field] = TextEditingController(
+        text: linked ? '' : widget.state['recipient']?[field] as String?,
+      );
+    }
     units = inPlan(item);
     load();
   }
@@ -416,15 +601,16 @@ class _ShipmentState extends State<Shipment> {
       } on FarmError catch (e) {
         if (e.status != 404) rethrow;
       }
-      if (widget.order['drukarmy_request_id'] != null) {
+      if (linked) {
         da = await api.readPath('drukarmy/orders/$orderId') as Json?;
       }
-      if (mounted) {
-        setState(() {
-          loaded = true;
-          error = null;
-        });
-      }
+      if (!ready()) throw changed;
+      suggestContents();
+      setState(() {
+        loaded = true;
+        error = null;
+      });
+      if (canAskRecipient && validUnits) await readRecipient();
     } catch (e) {
       if (mounted) setState(() => error = tr.parcelUnsupported);
     }
@@ -488,10 +674,12 @@ class _ShipmentState extends State<Shipment> {
         kind: kind,
         label: label,
         parent: targets[parent]?['ref'],
+        recipientName: deliveryName,
+        phone: phone,
         active: ready,
       ),
     );
-    if (entry != null && mounted) {
+    if (entry != null && ready() && !loadingRecipient) {
       change(() {
         targets[kind] = entry;
         if (child != null) targets.remove(child);
@@ -509,7 +697,7 @@ class _ShipmentState extends State<Shipment> {
 
   Future<void> submit() async {
     if (!valid || busy) return;
-    final recipient = widget.state['recipient'] as Json;
+    final recipient = this.recipient;
     final seen = widget.state['seen'] as Json;
     final operation = _uuid.v4();
     final Json body = {
@@ -540,13 +728,14 @@ class _ShipmentState extends State<Shipment> {
       _join([
         recipient['name'],
         recipient['phone'],
+        recipient['delivery_method'],
         recipient['delivery_details'],
       ]),
       '${tr.parcelQuantity} $units / $available',
       issueBreakdown(widget.order, item, units),
       '${tr.parcelPlaces} $places',
       for (final g in groups)
-        "${g['name']} · ${_boxSize(g)} · ${g['count']} × ${g['gross_g']} g",
+        "${g['name']} · ${_boxSize(g)} · ${g['count']} × ${_displayUnits(g['gross_g'], 3)} ${tr.parcelKg}",
       if (create) ...[
         tr.parcelCreate,
         _join([origin, for (final v in targets.values) v['name']]),
@@ -635,19 +824,105 @@ class _ShipmentState extends State<Shipment> {
     return "${tr.parcelEstimate} ${q['cost_uah'] ?? '—'} ₴ · ${q['payer'] == 'Sender' ? tr.parcelSender : tr.parcelRecipient}\n${tr.parcelValue} ${q['declared_uah']} ₴\n${(q['issues'] as List).join(', ')}";
   }
 
+  Widget deliveryCard() {
+    final preview = _join([
+      deliveryName,
+      fields['phone']!.text,
+      fields['delivery_details']!.text,
+    ]);
+    return Card(
+      child: ExpansionTile(
+        initiallyExpanded: linked,
+        maintainState: true,
+        title: Text(tr.parcelAddressTitle),
+        subtitle: preview.isEmpty
+            ? null
+            : Text(preview, maxLines: 2, overflow: TextOverflow.ellipsis),
+        childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+        children: [
+          if (linked)
+            if (loadingRecipient)
+              const LinearProgressIndicator()
+            else if (recipientFound) ...[
+              Text(tr.parcelDaCheck),
+              if (remark?.trim().isNotEmpty == true)
+                Text(_join([tr.parcelDaNote, remark])),
+            ] else ...[
+              Text(
+                canAskRecipient && da?['sync_held'] == true
+                    ? tr.parcelDaHeld
+                    : tr.parcelDaMissing,
+              ),
+              if (canAskRecipient)
+                OutlinedButton(
+                  onPressed: ready() && !busy
+                      ? () => readRecipient(pressed: true)
+                      : null,
+                  child: Text(tr.parcelFromDa),
+                ),
+            ],
+          for (final field in {
+            'name': tr.parcelFullName,
+            'phone': tr.parcelPhone,
+            'delivery_method': tr.parcelMethod,
+            'delivery_details': tr.parcelAddress,
+          }.entries)
+            TextFormField(
+              controller: fields[field.key],
+              keyboardType: field.key == 'phone'
+                  ? TextInputType.phone
+                  : TextInputType.text,
+              maxLength: 255,
+              enableSuggestions: false,
+              autocorrect: false,
+              decoration: InputDecoration(
+                labelText: field.value,
+                counterText: '',
+              ),
+              onChanged: (_) => change(() {
+                edited.add(field.key);
+                clearLookup(field.key);
+              }),
+            ),
+        ],
+      ),
+    );
+  }
+
   Widget group(Json g) {
     final index = groups.indexOf(g);
     // Several carrier presets share a name but have different folding heights.
     final preset = g.containsKey('remember')
         ? -1
         : boxes.indexWhere((b) => b.entries.every((e) => g[e.key] == e.value));
-    Widget field(String k, String label) => _input(
-      label,
-      g[k] == 0 ? '' : g[k].toString(),
-      (v) => change(() => g[k] = int.tryParse(v) ?? -1),
-      digits: true,
-      key: ValueKey((k, preset)),
-    );
+    Widget field(String k, String label) {
+      final decimals = k == 'gross_g'
+          ? 3
+          : k.endsWith('_mm')
+          ? 1
+          : 0;
+      final value = g[k] as int;
+      return TextFormField(
+        key: ValueKey((k, preset)),
+        initialValue: value <= 0
+            ? ''
+            : decimals == 0
+            ? '$value'
+            : _displayUnits(value, decimals),
+        keyboardType: TextInputType.numberWithOptions(decimal: decimals > 0),
+        decoration: InputDecoration(labelText: label),
+        onChanged: (v) => change(() {
+          g[k] =
+              switch (decimals) {
+                1 => parcelMillimetres(v),
+                3 => parcelGrams(v),
+                _ => int.tryParse(v, radix: 10),
+              } ??
+              -1;
+        }),
+      );
+    }
+
     return KeyedSubtree(
       key: ObjectKey(g),
       child: _block('${tr.parcelGroup} · ${index + 1}', [
@@ -692,6 +967,7 @@ class _ShipmentState extends State<Shipment> {
                     if (i < 0) {
                       g['name'] = '';
                       g['remember'] = false;
+                      g['tare_g'] = 0;
                     } else {
                       g.remove('remember');
                       g.addAll(boxes[i]);
@@ -724,7 +1000,11 @@ class _ShipmentState extends State<Shipment> {
                 Expanded(child: field(k, t)),
             ],
           ),
-          field('tare_g', tr.parcelTare),
+          if (['length_mm', 'width_mm', 'height_mm'].any((k) => g[k] == -1))
+            Text(
+              tr.parcelCmHint,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
           CheckboxListTile(
             contentPadding: EdgeInsets.zero,
             value: g['remember'] == true,
@@ -739,6 +1019,11 @@ class _ShipmentState extends State<Shipment> {
             Expanded(flex: 2, child: field('gross_g', tr.parcelGross)),
           ],
         ),
+        if (g['gross_g'] == -1)
+          Text(
+            tr.parcelKgHint,
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
       ]),
     );
   }
@@ -766,7 +1051,7 @@ class _ShipmentState extends State<Shipment> {
         shipping['product_id'] == widget.line['product_id'] &&
         shipping['product_id'] != null &&
         widget.part == null;
-    final recipient = widget.state['recipient'];
+
     return PopScope(
       canPop: !busy,
       child: Scaffold(
@@ -816,19 +1101,13 @@ class _ShipmentState extends State<Shipment> {
                         widget.part?['name'],
                       ]),
                       [
-                        Text(
-                          _join([
-                            recipient['name'],
-                            recipient['phone'],
-                            recipient['delivery_details'],
-                          ]),
-                        ),
                         _input(
                           '${tr.parcelQuantity} / $available',
                           '$units',
-                          (s) => change(
-                            () => units = int.tryParse(s, radix: 10) ?? 0,
-                          ),
+                          (s) => change(() {
+                            units = int.tryParse(s, radix: 10) ?? 0;
+                            suggestContents();
+                          }),
                           digits: true,
                         ),
                         const SizedBox(height: 6),
@@ -844,6 +1123,7 @@ class _ShipmentState extends State<Shipment> {
                         ),
                       ],
                     ),
+                    deliveryCard(),
                     for (final g in groups) group(g),
                     OutlinedButton.icon(
                       onPressed: groups.length >= 100 ? null : addGroup,
@@ -890,6 +1170,8 @@ class _ShipmentState extends State<Shipment> {
                             pick('cities', tr.parcelCity, child: 'branches'),
                             pick('branches', tr.parcelBranch, parent: 'cities'),
                             if (create) ...[
+                              if (phone == null) Text(tr.parcelPhoneNeeded),
+                              if (wrongContact) Text(tr.parcelPhoneMismatch),
                               pick(
                                 'recipients',
                                 tr.parcelRecipient,
@@ -900,11 +1182,14 @@ class _ShipmentState extends State<Shipment> {
                                 tr.parcelContact,
                                 parent: 'recipients',
                               ),
-                              _input(
-                                tr.parcelDescription,
-                                description,
-                                (s) => setState(() => description = s),
-                                max: 100,
+                              TextFormField(
+                                controller: contents,
+                                decoration: InputDecoration(
+                                  labelText: tr.parcelDescription,
+                                ),
+                                maxLength: 100,
+                                onChanged: (_) =>
+                                    setState(() => descriptionEdited = true),
                               ),
                             ],
                             OutlinedButton(
@@ -1002,11 +1287,13 @@ class _Directory extends StatefulWidget {
     required this.api,
     required this.kind,
     required this.label,
+    required this.recipientName,
+    this.phone,
     this.parent,
     required this.active,
   });
-  final String kind, label;
-  final String? parent;
+  final String kind, label, recipientName;
+  final String? parent, phone;
   final BamDude api;
   final Active active;
   @override
@@ -1014,7 +1301,24 @@ class _Directory extends StatefulWidget {
 }
 
 class _DirectoryState extends State<_Directory> {
-  String term = '';
+  late String term = widget.kind == 'recipients'
+      ? String.fromCharCodes(widget.recipientName.runes.take(100))
+      : '';
+  String? hint(Json row) {
+    if (widget.kind == 'contacts' &&
+        widget.phone != null &&
+        _uaPhone(row['phone']) == widget.phone) {
+      return tr.parcelPhoneMatch;
+    }
+    if (widget.kind == 'recipients' &&
+        widget.recipientName.isNotEmpty &&
+        _text(row['name']).toLowerCase() ==
+            widget.recipientName.toLowerCase()) {
+      return tr.parcelNameMatch;
+    }
+    return null;
+  }
+
   bool busy = false;
   String? error;
   List<Json> rows = [];
@@ -1052,7 +1356,8 @@ class _DirectoryState extends State<_Directory> {
       height: 350,
       child: Column(
         children: [
-          TextField(
+          TextFormField(
+            initialValue: term,
             enabled: !busy,
             maxLength: 100,
             onChanged: (v) => setState(() {
@@ -1081,7 +1386,12 @@ class _DirectoryState extends State<_Directory> {
                 for (final r in rows)
                   ListTile(
                     title: Text(r['name']),
-                    onTap: () => Navigator.pop(context, r),
+                    subtitle: hint(r) == null && r['phone'] == null
+                        ? null
+                        : Text(_join([r['phone'], hint(r)])),
+                    onTap: widget.active()
+                        ? () => Navigator.pop(context, r)
+                        : null,
                   ),
               ],
             ),

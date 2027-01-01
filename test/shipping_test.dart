@@ -17,6 +17,29 @@ class _Farm extends Fake implements BamDude {
   final Json order = {'id': 3, 'code': 'OR-3', 'status': 'active'};
   final Json line = {'line_id': 5, 'held': 20, 'product_name': 'Gear'};
   int? target;
+  Json? da;
+  final reads = <String>[];
+  final directory = <Json>[];
+  Future<Json?> Function()? recipient;
+  void example({bool held = false, String? code = 'PART-2'}) {
+    auto = true;
+    order['drukarmy_request_id'] = 33;
+    line['product_id'] = 12;
+    da = {
+      'line_id': 5,
+      'request_id': 33,
+      'sync_held': held,
+      'shipping': <String, dynamic>{'product_id': 12, 'product_code': code},
+      'take': <String, dynamic>{'ours': 20, 'reserved': 20, 'correction': 0},
+    };
+    recipient = () async => {
+      'name': 'Test recipients',
+      'phone': '000 000 00 00',
+      'delivery_details': 'Example branch',
+      'rest': 'Test note',
+    };
+  }
+
   int syncs = 0;
   bool refused = false, delaySync = false, drift = false, disconnected = false;
   void surplus() {
@@ -47,7 +70,7 @@ class _Farm extends Fake implements BamDude {
 
   Json get stock => {
     'closes_to_stock': false,
-    'recipient': {'name': 'Test'},
+    'recipient': {'name': 'Test', 'phone': '+380000000000'},
     'seen': {'issue_id': stale ? 9 : 0, 'write_off_id': 0},
     'lines': [
       if (target == null)
@@ -83,7 +106,12 @@ class _Farm extends Fake implements BamDude {
   Future<dynamic> readPath(String path, {String? identity}) async {
     if (old) throw const FarmError('old', 404);
     if (path == 'projects/3') return order;
+    if (path.startsWith('drukarmy/orders/3/recipient')) {
+      reads.add(path);
+      return recipient?.call();
+    }
     if (path == 'drukarmy/orders/3') {
+      if (da != null) return da;
       return <String, dynamic>{
         'shipping': {'product_id': 12},
         'take': {'ours': 1400, 'reserved': 1500, 'correction': -100},
@@ -206,9 +234,14 @@ class _Farm extends Fake implements BamDude {
       return {'status': 'ok', 'senders': 1};
     }
     if (path == 'nova-poshta/directory') {
+      directory.add(body);
       final kind = body['kind'] as String;
       return <Json>[
-        {'ref': 'ref-$kind', 'name': 'Test $kind'},
+        {
+          'ref': 'ref-$kind',
+          'name': 'Test $kind',
+          if (kind == 'contacts') 'phone': '380000000000',
+        },
       ];
     }
     if (path == 'nova-poshta/quote') {
@@ -251,6 +284,13 @@ Future<void> _fill(
 }) async {
   Future<void> set(String label, String value) async {
     final field = find.widgetWithText(TextFormField, label);
+    if (field.evaluate().isEmpty) {
+      await t.scrollUntilVisible(
+        field,
+        label.startsWith(tr.parcelQuantity) ? -170 : 170,
+        scrollable: find.byType(Scrollable).first,
+      );
+    }
     await t.ensureVisible(field);
     await t.enterText(field, value);
     await t.pumpAndSettle();
@@ -258,7 +298,7 @@ Future<void> _fill(
 
   await set('${tr.parcelQuantity} / $limit', '$units');
   await set(tr.parcelCount, '5');
-  await set(tr.parcelGross, '30000');
+  await set(tr.parcelGross, '30');
   await set(tr.parcelManual, '20450000000001');
   await t.tap(find.textContaining(tr.parcelConfirm));
   await t.pumpAndSettle();
@@ -279,6 +319,174 @@ Future<void> _fill(
 }
 
 void main() {
+  test('centimetres and kilograms become exact integers without rounding', () {
+    expect(parcelMillimetres('0,1'), 1);
+    expect(parcelMillimetres('41.7'), 417);
+    expect(parcelMillimetres('120'), 1200);
+    expect(parcelGrams('0.001'), 1);
+    expect(parcelGrams('30,005'), 30005);
+    expect(parcelGrams('1.2'), 1200);
+    expect(parcelGrams('2'), 2000);
+    for (final bad in [
+      '',
+      '-1',
+      '1e3',
+      '1..2',
+      '2,',
+      '0.1234',
+      'NaN',
+      '0xFF',
+    ]) {
+      expect(parcelGrams(bad), isNull);
+      expect(parcelMillimetres(bad), isNull);
+    }
+    expect(parcelMillimetres('5,25'), isNull);
+  });
+
+  void room(WidgetTester t) {
+    t.view.physicalSize = const Size(1050, 2250);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+  }
+
+  Finder field(String name) => find.widgetWithText(TextFormField, name);
+  String value(WidgetTester t, String name) => t
+      .widget<EditableText>(
+        find.descendant(of: field(name), matching: find.byType(EditableText)),
+      )
+      .controller
+      .text;
+  Future<void> tap(WidgetTester t, Finder f) async {
+    await t.ensureVisible(f);
+    await t.tap(f);
+    await t.pumpAndSettle();
+  }
+
+  testWidgets('custom box sends exact mm and grams with zero tare', (t) async {
+    room(t);
+    final api = _Farm();
+    await _open(t, api);
+    await tap(t, find.text(tr.parcelBoxSize('41 × 30 × 28')));
+    await tap(t, find.text(tr.parcelOwn).hitTestable());
+    await t.enterText(field(tr.parcelName), 'Sample box');
+    for (final e in {'L': '41,2', 'W': '33.3', 'H': '22'}.entries) {
+      await t.enterText(field(e.key), e.value);
+    }
+    await t.enterText(field(tr.parcelGross), '3.0005');
+    await t.pumpAndSettle();
+    expect(find.text(tr.parcelKgHint), findsOneWidget);
+    await t.enterText(field(tr.parcelGross), '3,005');
+    await t.enterText(field(tr.parcelManual), '20450000000001');
+    await t.pumpAndSettle();
+    await tap(t, find.textContaining(tr.parcelConfirm));
+    final separator = tr.localeName == 'uk' ? ',' : '.';
+    expect(
+      find.textContaining('3${separator}005 ${tr.parcelKg}'),
+      findsOneWidget,
+    );
+    await tap(t, find.widgetWithText(FilledButton, tr.msgConfirm));
+    final box = api.writes.single['packing']['groups'].single;
+    expect(
+      [
+        box['length_mm'],
+        box['width_mm'],
+        box['height_mm'],
+        box['gross_g'],
+        box['tare_g'],
+      ],
+      [412, 333, 220, 3005, 0],
+    );
+  });
+
+  testWidgets(
+    'DrukArmy heading follows partial quantities until a manual edit',
+    (t) async {
+      room(t);
+      final api = _Farm()..example();
+      await _open(t, api);
+      expect(api.reads, ['drukarmy/orders/3/recipient']);
+      expect(value(t, tr.parcelFullName), 'Test recipients');
+      expect(value(t, tr.parcelAddress), 'Example branch');
+      expect(find.textContaining('Test note'), findsOneWidget);
+      await tap(t, find.text(tr.parcelCreate));
+      expect(value(t, tr.parcelDescription), 'Пластик 33 PART-2 20шт');
+      await t.enterText(field(tr.parcelCount), '5');
+      await t.enterText(field('${tr.parcelQuantity} / 20'), '9');
+      await t.pumpAndSettle();
+      expect(value(t, tr.parcelDescription), 'Пластик 33 PART-2 9шт');
+      await t.enterText(field(tr.parcelDescription), 'Own description');
+      await t.enterText(field('${tr.parcelQuantity} / 20'), '8');
+      await t.pumpAndSettle();
+      expect(value(t, tr.parcelDescription), 'Own description');
+      await tap(t, find.text(tr.parcelRecipient));
+      final search = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(EditableText),
+      );
+      expect(t.widget<EditableText>(search).controller.text, 'Test recipients');
+      expect(api.directory, isEmpty);
+      await tap(t, find.widgetWithText(FilledButton, tr.parcelLookup));
+      expect(api.directory.single['query'], 'Test recipients');
+      expect(find.text(tr.parcelNameMatch), findsOneWidget);
+      await tap(t, find.widgetWithText(ListTile, 'Test recipients'));
+      await tap(t, find.text(tr.parcelContact));
+      await tap(t, find.widgetWithText(FilledButton, tr.parcelLookup));
+      expect(find.textContaining(tr.parcelPhoneMatch), findsOneWidget);
+      await tap(t, find.text('Test contacts'));
+      expect(api.writes, isEmpty);
+      await t.enterText(field(tr.parcelFullName), 'Changed');
+      await t.pumpAndSettle();
+      expect(find.text(tr.parcelRecipient), findsOneWidget);
+      expect(find.textContaining('Test contacts'), findsNothing);
+    },
+  );
+
+  testWidgets('held lookup waits for a press and keeps manual changes', (
+    t,
+  ) async {
+    room(t);
+    final api = _Farm()..example(held: true);
+    await _open(t, api);
+    expect(api.reads, isEmpty);
+    expect(value(t, tr.parcelFullName), isEmpty);
+    await t.enterText(field(tr.parcelFullName), 'Operator entry');
+    await tap(t, find.text(tr.parcelFromDa));
+    expect(api.reads, ['drukarmy/orders/3/recipient?pressed=true']);
+    expect(value(t, tr.parcelFullName), 'Operator entry');
+    await _fill(t);
+    final recipient = api.writes.single['recipient'];
+    expect(recipient['name'], 'Operator entry');
+    expect(recipient['phone'], '380000000000');
+    expect(recipient['delivery_details'], 'Example branch');
+    expect(recipient.containsKey('rest'), isFalse);
+    expect(api.stock['recipient']['name'], 'Test');
+  });
+
+  for (final scenario in [
+    'no code',
+    'other product',
+    'other request',
+    'forbidden',
+  ]) {
+    testWidgets('no invented data: $scenario', (t) async {
+      room(t);
+      final api = _Farm()
+        ..example(code: scenario == 'no code' ? null : 'PART-2');
+      if (scenario == 'other product') api.da!['shipping']['product_id'] = 14;
+      if (scenario == 'other request') api.da!['request_id'] = 34;
+      if (scenario == 'forbidden') api.da!['shipping'] = null;
+      api.recipient = () async => throw const FarmError('private message', 403);
+      await _open(t, api);
+      expect(api.reads.length, scenario == 'no code' ? 1 : 0);
+      expect(find.textContaining('private message'), findsNothing);
+      expect(value(t, tr.parcelFullName), isEmpty);
+      expect(value(t, tr.parcelPhone), isEmpty);
+      await tap(t, find.text(tr.parcelCreate));
+      expect(value(t, tr.parcelDescription), isEmpty);
+    });
+  }
+
   testWidgets(
     'same-name box presets show dimensions before picking and keep the chosen height',
     (t) async {
@@ -288,8 +496,8 @@ void main() {
       addTearDown(t.view.resetDevicePixelRatio);
       final api = _Farm();
       await _open(t, api);
-      final tall = find.text(tr.parcelBoxSize('410 × 300 × 280'));
-      final low = find.text(tr.parcelBoxSize('410 × 300 × 140'));
+      final tall = find.text(tr.parcelBoxSize('41 × 30 × 28'));
+      final low = find.text(tr.parcelBoxSize('41 × 30 × 14'));
       await t.ensureVisible(tall);
       await t.tap(tall);
       await t.pumpAndSettle();
@@ -300,10 +508,11 @@ void main() {
       await t.pumpAndSettle();
       expect(low, findsOneWidget);
       expect(tall, findsNothing);
-      await _fill(t, expectedBox: tr.parcelBoxSize('410 × 300 × 140'));
+      await _fill(t, expectedBox: tr.parcelBoxSize('41 × 30 × 14'));
       final group = api.writes.single['packing']['groups'].single;
       expect(group['name'], 'Test');
       expect(group['height_mm'], 140);
+      expect(group['tare_g'], 200);
       expect(group['count'], 5);
     },
   );
@@ -500,10 +709,7 @@ void main() {
       await t.pumpAndSettle();
     }
 
-    await t.enterText(
-      find.widgetWithText(TextFormField, tr.parcelGross),
-      '2000',
-    );
+    await t.enterText(find.widgetWithText(TextFormField, tr.parcelGross), '2');
     await tap(find.text(tr.parcelCreate));
     for (final e in {
       tr.parcelCity: 'cities',
