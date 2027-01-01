@@ -38,7 +38,7 @@ Android background checks are periodic. The optional [iOS Live Activity](docs/ap
 
 ## Build and test
 
-Version **0.8.6+13** uses Flutter 3.50.4 and Dart 3.14.4. Start with the [Flutter setup guide](https://docs.flutter.dev/get-started/install). The Android build used JDK 21.
+Version **0.8.7+14** uses Flutter 3.50.4 and Dart 3.14.4. Start with the [Flutter setup guide](https://docs.flutter.dev/get-started/install). The Android build used JDK 21.
 
 ```sh
 git clone https://github.com/UVCXanth/bamdude-mobile-app.git
