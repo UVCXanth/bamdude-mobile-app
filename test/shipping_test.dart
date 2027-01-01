@@ -142,13 +142,14 @@ class _Farm extends Fake implements BamDude {
     }
     if (path == 'stock-issues/packing/boxes') {
       return <Json>[
-        {
-          'name': 'Test',
-          'length_mm': 410,
-          'width_mm': 300,
-          'height_mm': 280,
-          'tare_g': 200,
-        },
+        for (final height in [280, 140])
+          {
+            'name': 'Test',
+            'length_mm': 410,
+            'width_mm': 300,
+            'height_mm': height,
+            'tare_g': 200,
+          },
       ];
     }
     if (path.startsWith('stock-issues/?')) {
@@ -242,7 +243,12 @@ Future<void> _open(WidgetTester t, _Farm farm) async {
   await t.pumpAndSettle();
 }
 
-Future<void> _fill(WidgetTester t, {int limit = 20, int units = 15}) async {
+Future<void> _fill(
+  WidgetTester t, {
+  int limit = 20,
+  int units = 15,
+  String? expectedBox,
+}) async {
   Future<void> set(String label, String value) async {
     final field = find.widgetWithText(TextFormField, label);
     await t.ensureVisible(field);
@@ -256,6 +262,15 @@ Future<void> _fill(WidgetTester t, {int limit = 20, int units = 15}) async {
   await set(tr.parcelManual, '20450000000001');
   await t.tap(find.textContaining(tr.parcelConfirm));
   await t.pumpAndSettle();
+  if (expectedBox != null) {
+    expect(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.textContaining(expectedBox),
+      ),
+      findsOneWidget,
+    );
+  }
   if (units == 1440) {
     expect(find.textContaining('1400 → 1440 (+40)'), findsWidgets);
   }
@@ -264,6 +279,34 @@ Future<void> _fill(WidgetTester t, {int limit = 20, int units = 15}) async {
 }
 
 void main() {
+  testWidgets(
+    'same-name box presets show dimensions before picking and keep the chosen height',
+    (t) async {
+      t.view.physicalSize = const Size(360, 740);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.resetPhysicalSize);
+      addTearDown(t.view.resetDevicePixelRatio);
+      final api = _Farm();
+      await _open(t, api);
+      final tall = find.text(tr.parcelBoxSize('410 × 300 × 280'));
+      final low = find.text(tr.parcelBoxSize('410 × 300 × 140'));
+      await t.ensureVisible(tall);
+      await t.tap(tall);
+      await t.pumpAndSettle();
+      expect(tall.hitTestable(), findsOneWidget);
+      expect(low.hitTestable(), findsOneWidget);
+      expect(find.text(tr.parcelOwn).hitTestable(), findsOneWidget);
+      await t.tap(low.hitTestable());
+      await t.pumpAndSettle();
+      expect(low, findsOneWidget);
+      expect(tall, findsNothing);
+      await _fill(t, expectedBox: tr.parcelBoxSize('410 × 300 × 140'));
+      final group = api.writes.single['packing']['groups'].single;
+      expect(group['name'], 'Test');
+      expect(group['height_mm'], 140);
+      expect(group['count'], 5);
+    },
+  );
   test(
     'actual surplus respects earlier issues and excludes unassembled kits',
     () {

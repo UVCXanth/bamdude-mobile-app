@@ -232,6 +232,10 @@ Json documentsSeen(Json seen) => {
   'write_off_id': seen['write_off_id'],
 };
 
+String _boxSize(Json box) => tr.parcelBoxSize(
+  "${box['length_mm']} × ${box['width_mm']} × ${box['height_mm']}",
+);
+
 Widget _choice<T extends Object>(
   String label,
   T? current,
@@ -542,7 +546,7 @@ class _ShipmentState extends State<Shipment> {
       issueBreakdown(widget.order, item, units),
       '${tr.parcelPlaces} $places',
       for (final g in groups)
-        "${g['name']} · ${g['count']} × ${g['gross_g']} g",
+        "${g['name']} · ${_boxSize(g)} · ${g['count']} × ${g['gross_g']} g",
       if (create) ...[
         tr.parcelCreate,
         _join([origin, for (final v in targets.values) v['name']]),
@@ -633,9 +637,10 @@ class _ShipmentState extends State<Shipment> {
 
   Widget group(Json g) {
     final index = groups.indexOf(g);
-    final preset = boxes.indexWhere(
-      (b) => b['name'] == g['name'] && !g.containsKey('remember'),
-    );
+    // Several carrier presets share a name but have different folding heights.
+    final preset = g.containsKey('remember')
+        ? -1
+        : boxes.indexWhere((b) => b.entries.every((e) => g[e.key] == e.value));
     Widget field(String k, String label) => _input(
       label,
       g[k] == 0 ? '' : g[k].toString(),
@@ -649,22 +654,50 @@ class _ShipmentState extends State<Shipment> {
         Row(
           children: [
             Expanded(
-              child: _choice<int>(
-                tr.parcelBox,
-                preset,
-                {
-                  -1: tr.parcelOwn,
-                  for (final (i, b) in boxes.indexed) i: b['name'] as String,
+              child: DropdownButtonFormField<int>(
+                key: ValueKey(preset),
+                initialValue: preset,
+                isExpanded: true,
+                isDense: false,
+                itemHeight: null,
+                decoration: InputDecoration(labelText: tr.parcelBox),
+                items: [
+                  DropdownMenuItem(value: -1, child: Text(tr.parcelOwn)),
+                  for (final (i, b) in boxes.indexed)
+                    DropdownMenuItem(
+                      value: i,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              b['name'],
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            Text(
+                              _boxSize(b),
+                              style: Theme.of(context).textTheme.bodyMedium,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+                onChanged: (i) {
+                  if (i == null) return;
+                  change(() {
+                    if (i < 0) {
+                      g['name'] = '';
+                      g['remember'] = false;
+                    } else {
+                      g.remove('remember');
+                      g.addAll(boxes[i]);
+                    }
+                  });
                 },
-                (i) => change(() {
-                  if (i < 0) {
-                    g['name'] = '';
-                    g['remember'] = false;
-                  } else {
-                    g.remove('remember');
-                    g.addAll(boxes[i]);
-                  }
-                }),
               ),
             ),
             IconButton(
@@ -698,8 +731,7 @@ class _ShipmentState extends State<Shipment> {
             title: Text(tr.parcelRemember),
             onChanged: (v) => change(() => g['remember'] = v == true),
           ),
-        ] else
-          Text("${g['length_mm']} × ${g['width_mm']} × ${g['height_mm']} mm"),
+        ],
         Row(
           children: [
             Expanded(child: field('count', tr.parcelCount)),
