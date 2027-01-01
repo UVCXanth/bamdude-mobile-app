@@ -394,6 +394,7 @@ void main() {
     );
     await tap(t, find.widgetWithText(FilledButton, tr.msgConfirm));
     final box = api.writes.single['packing']['groups'].single;
+    expect(box['name'], 'Sample box');
     expect(
       [
         box['length_mm'],
@@ -488,6 +489,84 @@ void main() {
     };
     return api;
   }
+
+  testWidgets(
+    'three one-off boxes use one name throughout, with separate photo guidance',
+    (t) async {
+      room(t);
+      final api = bookable();
+      api.da!['photos'] = <Json>[];
+      await _open(t, api);
+      await tap(t, find.text(tr.parcelBoxSize('41 × 30 × 28')));
+      await tap(t, find.text(tr.parcelOwn).hitTestable());
+      final generated = tr.parcelDefaultBox('1');
+      expect(value(t, tr.parcelName), generated);
+      await t.enterText(field(tr.parcelName), '');
+      await t.enterText(field(tr.parcelCount), '3');
+      await tap(t, find.text(tr.parcelCreate));
+      final needWeight = tr.parcelGroupProblem('1', tr.parcelNeedGross);
+      expect(find.text(needWeight), findsNWidgets(2));
+      expect(api.quotes, isEmpty);
+      await t.enterText(field(tr.parcelGross), '2,5');
+      await t.pump(const Duration(milliseconds: 700));
+      await t.pumpAndSettle();
+      expect(find.text(needWeight), findsNothing);
+      expect(api.quotes.single['packing']['groups'].single['name'], generated);
+      await tap(t, find.text(tr.parcelReport));
+      expect(find.text(tr.parcelNeedPhoto), findsOneWidget);
+      expect(api.writes, isEmpty);
+      await tap(t, find.text(tr.parcelReport));
+      expect(find.text(tr.parcelNeedPhoto), findsNothing);
+      await tap(t, find.textContaining(tr.parcelConfirm));
+      expect(find.textContaining(generated), findsWidgets);
+      await tap(t, find.widgetWithText(FilledButton, tr.msgConfirm));
+      final sent = api.writes.single;
+      expect(sent['packing'], api.quotes.single['packing']);
+      expect(sent['create_waybill']['route']['packing'], sent['packing']);
+      expect(sent['packing']['groups'].single['count'], 3);
+    },
+  );
+
+  testWidgets(
+    'saved box needs a name and a second group identifies its missing size',
+    (t) async {
+      room(t);
+      final api = _Farm();
+      await _open(t, api);
+      await tap(t, find.text(tr.parcelBoxSize('41 × 30 × 28')));
+      await tap(t, find.text(tr.parcelOwn).hitTestable());
+      await t.enterText(field(tr.parcelName), '  ');
+      await t.enterText(field(tr.parcelGross), '1');
+      await tap(t, find.text(tr.parcelRemember));
+      expect(
+        find.text(tr.parcelGroupProblem('1', tr.parcelNeedName)),
+        findsOneWidget,
+      );
+      await t.enterText(field(tr.parcelName), tr.parcelDefaultBox('1'));
+      await tap(t, find.text(tr.parcelAdd));
+      expect(find.text(tr.parcelDefaultBox('2')), findsOneWidget);
+      expect(
+        find.text(tr.parcelGroupProblem('2', tr.parcelNeedSize('L'))),
+        findsOneWidget,
+      );
+      expect(api.writes, isEmpty);
+    },
+  );
+
+  testWidgets('narrow screen keeps the missing field above the review button', (
+    t,
+  ) async {
+    room(t);
+    t.view.physicalSize = const Size(393, 852);
+    final api = _Farm();
+    await _open(t, api);
+    final hint = find.text(tr.parcelGroupProblem('1', tr.parcelNeedGross));
+    final button = find.textContaining(tr.parcelConfirm);
+    expect(hint, findsOneWidget);
+    expect(t.getBottomLeft(hint).dy, lessThan(t.getTopLeft(button).dy));
+    expect(t.getBottomLeft(button).dy, lessThan(852));
+    expect(t.takeException(), isNull);
+  });
 
   for (final structured in [true, false]) {
     testWidgets('automatic exact shipment, structured address = $structured', (

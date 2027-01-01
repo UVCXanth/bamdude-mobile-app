@@ -316,13 +316,14 @@ Widget _input(
   bool digits = false,
   int? max,
   Key? key,
+  String? hintText,
 }) => TextFormField(
   onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
   key: key,
   initialValue: initial,
   maxLength: max,
   keyboardType: digits ? TextInputType.number : TextInputType.text,
-  decoration: InputDecoration(labelText: label),
+  decoration: InputDecoration(labelText: label, hintText: hintText),
   onChanged: update,
 );
 
@@ -590,52 +591,138 @@ class _ShipmentState extends State<Shipment> {
       loaded = false;
   String? error;
   int get places => groups.fold(0, (n, g) => n + (g['count'] as int));
-  bool get packed =>
-      groups.isNotEmpty &&
-      places <= 1000 &&
-      groups.every(
-        (g) =>
-            (g['name'] as String).trim().isNotEmpty &&
-            g['count'] > 0 &&
-            g['gross_g'] > g['tare_g'] &&
-            g['gross_g'] <= 10000000 &&
-            g['tare_g'] >= 0 &&
-            g['tare_g'] <= 100000 &&
-            [
-              'length_mm',
-              'width_mm',
-              'height_mm',
-            ].every((k) => g[k] > 0 && g[k] <= 10000),
-      );
-  bool get canQuote =>
-      packed && validUnits && origin != null && targets['branches'] != null;
-  bool get valid =>
-      packed &&
-      validUnits &&
-      !loadingRecipient &&
-      (!report || selected.isNotEmpty) &&
-      (create
-          ? (enabled &&
-                canQuote &&
-                targets['recipients'] != null &&
-                targets['contacts'] != null &&
-                phone != null &&
-                !wrongContact &&
-                description.trim().runes.length >= 2 &&
-                description.trim().runes.length <= 100 &&
-                estimate?['cost_uah'] != null &&
-                (estimate!['issues'] as List).isEmpty)
-          : _number.hasMatch(number));
+  String nextBoxName(int start) {
+    final names = {
+      for (final g in [...boxes, ...groups]) (g['name'] as String).trim(),
+    };
+    var n = start;
+    while (names.contains(tr.parcelDefaultBox('$n'))) {
+      n++;
+    }
+    return tr.parcelDefaultBox('$n');
+  }
+
+  // An erased one-off name still has a visible, usable default. Keep the
+  // same value in the quote, confirmation and issue, without changing edits.
+  List<Json> get packingGroups => [
+    for (final (i, g) in groups.indexed)
+      {
+        ...g,
+        if (g['remember'] == false && (g['name'] as String).trim().isEmpty)
+          'name': tr.parcelDefaultBox('${i + 1}'),
+      },
+  ];
+
+  String? get packingProblem {
+    if (!validUnits) return tr.parcelNeedQty('$available');
+    if (groups.isEmpty) return tr.parcelNeedBox;
+    for (final (i, g) in groups.indexed) {
+      String problem(String reason) =>
+          tr.parcelGroupProblem('${i + 1}', reason);
+      if ((g['name'] as String).trim().isEmpty && g['remember'] != false) {
+        return problem(tr.parcelNeedName);
+      }
+      if (g['count'] <= 0 || g['count'] > 1000) {
+        return problem(tr.parcelNeedCount);
+      }
+      for (final (key, label) in const [
+        ('length_mm', 'L'),
+        ('width_mm', 'W'),
+        ('height_mm', 'H'),
+      ]) {
+        if (g[key] == -1) return problem(tr.parcelCmHint);
+        if (g[key] <= 0 || g[key] > 10000) {
+          return problem(tr.parcelNeedSize(label));
+        }
+      }
+      if (g['gross_g'] == -1) return problem(tr.parcelKgHint);
+      if (g['gross_g'] <= 0) return problem(tr.parcelNeedGross);
+      if (g['gross_g'] > 10000000) return problem(tr.parcelTooHeavy);
+      if (g['tare_g'] < 0 ||
+          g['tare_g'] > 100000 ||
+          g['gross_g'] <= g['tare_g']) {
+        return problem(tr.parcelNeedTare);
+      }
+    }
+    return places > 1000 ? tr.parcelTooMany : null;
+  }
+
+  String missing(String kind, String label) => pending.containsKey(kind)
+      ? tr.parcelSearching(label)
+      : tr.parcelChooseField(label);
+
+  String? get quoteProblem {
+    final problem = packingProblem;
+    if (problem != null) return problem;
+    if (origin == null) return tr.parcelSetup;
+    if (targets['cities'] == null) return missing('cities', tr.parcelCity);
+    if (targets['branches'] == null) {
+      return missing('branches', tr.parcelBranch);
+    }
+    return null;
+  }
+
+  String issueText(Object? issue) => switch (issue) {
+    'SendingBranch' => tr.parcelSendBranch,
+    'ReceivingBranch' => tr.parcelReceiveBranch,
+    'SendingWeight' || 'SendingPlace' || 'SendingSize' => tr.parcelSendLimit,
+    'ReceivingWeight' ||
+    'ReceivingPlace' ||
+    'ReceivingSize' => tr.parcelReceiveLimit,
+    _ => tr.parcelQuoteFailed,
+  };
+
+  String? get shipmentProblem {
+    if (loadingRecipient) return tr.parcelFetching;
+    final problem = create ? quoteProblem : packingProblem;
+    if (problem != null) return problem;
+    if (create) {
+      if (!enabled) return tr.parcelOff;
+      if (phone == null) return tr.parcelPhoneNeeded;
+      if (targets['recipients'] == null) {
+        return missing('recipients', tr.parcelRecipient);
+      }
+      if (targets['contacts'] == null) {
+        return missing('contacts', tr.parcelContact);
+      }
+      if (wrongContact) return tr.parcelPhoneMismatch;
+      if (description.runes.length < 2 || description.runes.length > 100) {
+        return tr.parcelNeedDescription;
+      }
+      if (quoting || (quoteDelay?.isActive ?? false)) return tr.parcelQuoting;
+      if (quoteFailure != null) return quoteFailure;
+      if (estimate == null) return tr.parcelNeedQuote;
+      final issues = estimate!['issues'] as List;
+      if (issues.isNotEmpty) return issueText(issues.first);
+      if (estimate!['cost_uah'] == null) return tr.parcelQuoteFailed;
+    } else if (!_number.hasMatch(number)) {
+      return tr.parcelNeedTtn;
+    }
+    if (report && selected.isEmpty) return tr.parcelNeedPhoto;
+    return null;
+  }
+
+  bool get canQuote => quoteProblem == null;
+  bool get valid => shipmentProblem == null;
+
+  Widget hint(String message) => Padding(
+    padding: const EdgeInsets.only(bottom: 6),
+    child: Semantics(
+      liveRegion: true,
+      child: Text(
+        message,
+        textAlign: TextAlign.center,
+        style: Theme.of(context).textTheme.bodyMedium
+            ?.copyWith(color: Theme.of(context).colorScheme.onSurface),
+      ),
+    ),
+  );
   Json get route => {
     'origin': origin,
     'city': targets['cities']?['ref'],
     'branch': targets['branches']?['ref'],
     'units': units,
-    'packing': {
-      'groups': [
-        for (final g in groups) {...g},
-      ],
-    },
+    'packing': {'groups': packingGroups},
   };
 
   @override
@@ -936,7 +1023,7 @@ class _ShipmentState extends State<Shipment> {
       'complete': false,
       'recipient': recipient,
       'seen': documentsSeen(seen),
-      'packing': {'groups': groups},
+      'packing': {'groups': packingGroups},
       if (report) 'report': {'method': 'np', 'photos': selected.toList()},
       if (create)
         'create_waybill': {
@@ -965,7 +1052,7 @@ class _ShipmentState extends State<Shipment> {
       '${tr.parcelQuantity} $units / $available',
       issueBreakdown(widget.order, item, units),
       '${tr.parcelPlaces} $places',
-      for (final g in groups)
+      for (final g in packingGroups)
         "${g['name']} · ${_boxSize(g)} · ${g['count']} × ${_displayUnits(g['gross_g'], 3)} ${tr.parcelKg}",
       if (create) ...[
         tr.parcelCreate,
@@ -1057,7 +1144,7 @@ class _ShipmentState extends State<Shipment> {
 
   String get price {
     final q = estimate!;
-    return "${tr.parcelEstimate} ${q['cost_uah'] ?? '—'} ₴ · ${q['payer'] == 'Sender' ? tr.parcelSender : tr.parcelRecipient}\n${tr.parcelValue} ${q['declared_uah']} ₴\n${(q['issues'] as List).join(', ')}";
+    return "${tr.parcelEstimate} ${q['cost_uah'] ?? '—'} ₴ · ${q['payer'] == 'Sender' ? tr.parcelSender : tr.parcelRecipient}\n${tr.parcelValue} ${q['declared_uah']} ₴\n${(q['issues'] as List).map(issueText).toSet().join(' ')}";
   }
 
   Widget deliveryCard() {
@@ -1152,6 +1239,10 @@ class _ShipmentState extends State<Shipment> {
         keyboardType: TextInputType.numberWithOptions(decimal: decimals > 0),
         decoration: InputDecoration(labelText: label),
         onChanged: (v) => change(() {
+          if (v.trim().isEmpty) {
+            g[k] = 0;
+            return;
+          }
           g[k] =
               switch (decimals) {
                 1 => parcelMillimetres(v),
@@ -1205,7 +1296,8 @@ class _ShipmentState extends State<Shipment> {
                   if (i == null) return;
                   change(() {
                     if (i < 0) {
-                      g['name'] = '';
+                      if (preset < 0) return;
+                      g['name'] = nextBoxName(index + 1);
                       g['remember'] = false;
                       g['tare_g'] = 0;
                     } else {
@@ -1228,6 +1320,9 @@ class _ShipmentState extends State<Shipment> {
             g['name'],
             (v) => change(() => g['name'] = v),
             max: 80,
+            hintText: g['remember'] == true || (g['name'] as String).isNotEmpty
+                ? null
+                : tr.parcelDefaultBox('${index + 1}'),
           ),
           Text(tr.parcelDimensions),
           Row(
@@ -1270,7 +1365,7 @@ class _ShipmentState extends State<Shipment> {
 
   void addGroup() => change(
     () => groups.add({
-      'name': '',
+      'name': nextBoxName(groups.length + 1),
       'tare_g': 0,
       'length_mm': 0,
       'width_mm': 0,
@@ -1308,13 +1403,26 @@ class _ShipmentState extends State<Shipment> {
                   Text(error!, maxLines: 3, overflow: TextOverflow.ellipsis),
                 ValueListenableBuilder(
                   valueListenable: widget.fresh,
-                  builder: (_, fresh, child) => FilledButton.icon(
-                    onPressed: fresh && valid && !busy ? submit : null,
-                    icon: const Icon(Icons.local_shipping_outlined),
-                    label: Text(
-                      '${tr.parcelConfirm} · $units / $available · 📦 $places',
-                    ),
-                  ),
+                  builder: (_, fresh, child) {
+                    final reason = !fresh
+                        ? tr.msgWaitingForFreshFarmData
+                        : !loaded || busy
+                        ? tr.msgPleaseWait
+                        : shipmentProblem;
+                    return Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (reason != null && error == null) hint(reason),
+                        FilledButton.icon(
+                          onPressed: reason == null ? submit : null,
+                          icon: const Icon(Icons.local_shipping_outlined),
+                          label: Text(
+                            '${tr.parcelConfirm} · $units / $available · 📦 $places',
+                          ),
+                        ),
+                      ],
+                    );
+                  },
                 ),
               ],
             ),
@@ -1450,8 +1558,12 @@ class _ShipmentState extends State<Shipment> {
                                     setState(() => descriptionEdited = true),
                               ),
                             ],
+                            if (quoting)
+                              hint(tr.parcelQuoting)
+                            else if (quoteProblem case final reason?)
+                              hint(reason),
                             OutlinedButton(
-                              onPressed: canQuote && !quoting
+                              onPressed: canQuote && !quoting && !busy
                                   ? () {
                                       FocusScope.of(context).unfocus();
                                       quote();
