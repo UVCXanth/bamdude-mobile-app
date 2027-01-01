@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:collection/collection.dart';
@@ -12,6 +13,7 @@ import 'bamdude.dart';
 import 'language.dart';
 
 part 'dispatches.dart';
+part 'np_directory.dart';
 
 const _np = 'nova-poshta';
 const _uuid = Uuid();
@@ -315,6 +317,7 @@ Widget _input(
   int? max,
   Key? key,
 }) => TextFormField(
+  onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
   key: key,
   initialValue: initial,
   maxLength: max,
@@ -395,7 +398,29 @@ class _ShipmentState extends State<Shipment> {
   final fields = <String, TextEditingController>{};
   final edited = <String>{};
   bool loadingRecipient = false, recipientFound = false;
-  String? remark;
+  String? remark, sourceCode, sourceAddress;
+  String get address => sourceAddress ?? fields['delivery_details']!.text;
+  final suggested = <String>{};
+  final candidates = <String, List<Json>>{};
+  final pending = <String, Object>{};
+  final failed = <String>{};
+  Timer? quoteDelay;
+  int quoteVersion = 0;
+  bool quoting = false;
+  String? quoteFailure;
+  bool defaultMethod = false;
+  void updateMethod() {
+    if (edited.contains('delivery_method')) return;
+    final method = fields['delivery_method']!;
+    if (create && method.text.trim().isEmpty) {
+      method.text = tr.parcelNp;
+      defaultMethod = true;
+    } else if (!create && defaultMethod) {
+      method.clear();
+      defaultMethod = false;
+    }
+  }
+
   String get deliveryName => _text(fields['name']!.text);
   String? get phone => _uaPhone(fields['phone']!.text);
   bool get wrongContact {
@@ -429,13 +454,21 @@ class _ShipmentState extends State<Shipment> {
     return output;
   }
 
+  void forget(String kind) {
+    pending.remove(kind);
+    suggested.remove(kind);
+    candidates.remove(kind);
+    failed.remove(kind);
+    targets.remove(kind);
+  }
+
   void clearLookup(String field) {
     if (field == 'name' || field == 'phone') {
-      targets.remove('recipients');
-      targets.remove('contacts');
+      forget('recipients');
+      forget('contacts');
     } else {
-      targets.remove('cities');
-      targets.remove('branches');
+      forget('cities');
+      forget('branches');
     }
   }
 
@@ -451,11 +484,16 @@ class _ShipmentState extends State<Shipment> {
         pressed && held ? '$path?pressed=true' : path,
       );
       if (found is Json &&
+          (found['request_id'] == null ||
+              found['request_id'] == widget.order['drukarmy_request_id']) &&
           [
             ..._deliveryFields,
             'rest',
-          ].every((k) => found[k] == null || found[k] is String) &&
-          _deliveryFields.any((k) => _text(found[k]).isNotEmpty)) {
+            'product_code',
+            'locality',
+            'region',
+            'np_branch',
+          ].every((k) => found[k] == null || found[k] is String)) {
         answer = found;
       }
     } catch (_) {
@@ -465,22 +503,47 @@ class _ShipmentState extends State<Shipment> {
     setState(() {
       loadingRecipient = false;
       if (!ready()) return;
-      recipientFound = answer != null;
+      recipientFound = [
+        ..._deliveryFields,
+        'locality',
+      ].any((k) => _text(answer?[k]).isNotEmpty);
       remark = answer?['rest'];
+      sourceCode =
+          (answer?['request_id'] == widget.order['drukarmy_request_id'])
+          ? (answer?['product_code'])
+          : null;
+      suggestContents();
+      if (!edited.contains('delivery_details')) {
+        final locality = _text(answer?['locality']);
+        sourceAddress = locality.isEmpty
+            ? null
+            : [
+                locality,
+                _text(answer?['region']),
+                _text(answer?['np_branch']),
+              ].where((s) => s.isNotEmpty).join(', ');
+      }
       for (final field in _deliveryFields) {
         if (edited.contains(field)) continue;
-        final value = _text(answer?[field]);
+        if (field == 'delivery_method') defaultMethod = false;
+        var value = _text(answer?[field]);
+        if (field == 'delivery_details' && value.isEmpty) {
+          value = sourceAddress ?? '';
+        }
         if (fields[field]!.text != value) {
           clearLookup(field);
           fields[field]!.text = value;
         }
       }
-      estimate = null;
+      updateMethod();
+      cancelQuote();
     });
+    startLookup();
   }
 
   @override
   void dispose() {
+    quoteDelay?.cancel();
     contents.dispose();
     for (final controller in fields.values) {
       controller.dispose();
@@ -499,7 +562,9 @@ class _ShipmentState extends State<Shipment> {
     if (descriptionEdited) return;
     final request = widget.order['drukarmy_request_id'];
     final shipping = da?['shipping'];
-    final code = shipping?['product_code'];
+    final original = _text(shipping?['product_code']);
+    final current = _text(sourceCode);
+    final code = original.isEmpty ? current : original;
     if (request is! int ||
         request <= 0 ||
         da?['request_id'] != request ||
@@ -508,8 +573,8 @@ class _ShipmentState extends State<Shipment> {
         shipping?['product_id'] == null ||
         shipping['product_id'] != widget.line['product_id'] ||
         (da?['line_id'] != null && da?['line_id'] != widget.line['line_id']) ||
-        code is! String ||
-        _text(code).isEmpty) {
+        code.isEmpty ||
+        (current.isNotEmpty && current != code)) {
       contents.clear();
       return;
     }
@@ -566,7 +631,11 @@ class _ShipmentState extends State<Shipment> {
     'city': targets['cities']?['ref'],
     'branch': targets['branches']?['ref'],
     'units': units,
-    'packing': {'groups': groups},
+    'packing': {
+      'groups': [
+        for (final g in groups) {...g},
+      ],
+    },
   };
 
   @override
@@ -616,11 +685,32 @@ class _ShipmentState extends State<Shipment> {
     }
   }
 
-  void change(VoidCallback fn) => setState(() {
-    fn();
+  void cancelQuote() {
+    quoteDelay?.cancel();
+    quoteVersion++;
+    quoting = false;
+    quoteFailure = null;
     estimate = null;
-    error = null;
-  });
+  }
+
+  void change(VoidCallback fn) {
+    final before = route;
+    final wasCreating = create;
+    setState(() {
+      fn();
+      error = null;
+      if (wasCreating != create ||
+          !const DeepCollectionEquality().equals(before, route)) {
+        cancelQuote();
+        if (create && canQuote) {
+          quoteDelay = Timer(const Duration(milliseconds: 650), () {
+            if (ready() && !busy && create && canQuote) quote();
+          });
+        }
+      }
+    });
+  }
+
   Future<void> work(Future<void> Function() run) async {
     if (busy) return;
     setState(() {
@@ -656,10 +746,113 @@ class _ShipmentState extends State<Shipment> {
     selected.add(photo['id']);
   });
 
-  Future<void> quote() => work(() async {
-    estimate = null;
-    estimate = await api.postPath('$_np/quote', route, active: ready) as Json;
-  });
+  Future<void> quote() async {
+    if (!ready() || !canQuote || busy || quoting) return;
+    setState(() {
+      cancelQuote();
+      quoting = true;
+    });
+    final version = quoteVersion;
+    bool current() => ready() && version == quoteVersion;
+    try {
+      final result =
+          await api.postPath('$_np/quote', route, active: current) as Json;
+      if (current()) setState(() => estimate = result);
+    } catch (_) {
+      if (current()) setState(() => quoteFailure = tr.parcelQuoteFailed);
+    } finally {
+      if (mounted && version == quoteVersion) setState(() => quoting = false);
+    }
+  }
+
+  String queryFor(String kind) => switch (kind) {
+    'cities' => _address(address).city,
+    'branches' => _address(address).number,
+    'recipients' => String.fromCharCodes(deliveryName.runes.take(100)),
+    _ => '',
+  };
+
+  bool matches(String kind, Json row) => switch (kind) {
+    'cities' => _cityMatches(address, row['name']),
+    'branches' => _branchMatches(address, row['name']),
+    'recipients' =>
+      deliveryName.isNotEmpty && _fold(row['name']) == _fold(deliveryName),
+    'contacts' => phone != null && phone == _uaPhone(row['phone']),
+    _ => false,
+  };
+
+  void startLookup() {
+    if (!ready() || !create || !recipientFound || loadingRecipient) return;
+    final method = _fold(fields['delivery_method']!.text);
+    if (![
+      'np',
+      _fold(tr.parcelNp),
+      'нова пошта',
+      'нова пошта (нп)',
+    ].contains(method)) {
+      return;
+    }
+    unawaited(suggest('cities'));
+    unawaited(suggest('recipients'));
+  }
+
+  void follow(String kind) {
+    if (!create || !recipientFound) return;
+    if (kind == 'cities') unawaited(suggest('branches', parent: 'cities'));
+    if (kind == 'recipients') {
+      unawaited(suggest('contacts', parent: 'recipients'));
+    }
+  }
+
+  Future<void> suggest(String kind, {String? parent}) async {
+    if (!ready() || pending.containsKey(kind)) return;
+    if (targets.containsKey(kind)) {
+      follow(kind);
+      return;
+    }
+    final term = queryFor(kind);
+    final owner = targets[parent]?['ref'];
+    if ((parent != null && owner == null) ||
+        (parent == null && term.length < 2) ||
+        (kind == 'branches' && term.isEmpty) ||
+        (kind == 'contacts' && phone == null)) {
+      return;
+    }
+    final token = Object();
+    bool current() =>
+        ready() &&
+        create &&
+        pending[kind] == token &&
+        targets[parent]?['ref'] == owner;
+    setState(() {
+      pending[kind] = token;
+      failed.remove(kind);
+    });
+    try {
+      final rows = await _entries(api, kind, owner, term, 1, current);
+      if (!current()) return;
+      // Only the server knows whether a full first page is the entire result.
+      final match = rows.length < 50
+          ? rows.where((r) => matches(kind, r)).singleOrNull
+          : null;
+      change(() {
+        pending.remove(kind);
+        candidates[kind] = rows;
+        if (match != null) {
+          targets[kind] = match;
+          suggested.add(kind);
+        }
+      });
+      if (match != null) follow(kind);
+    } catch (_) {
+      if (current()) {
+        setState(() {
+          pending.remove(kind);
+          failed.add(kind);
+        });
+      }
+    }
+  }
 
   Future<void> lookup(
     String kind,
@@ -667,36 +860,74 @@ class _ShipmentState extends State<Shipment> {
     String? parent,
     String? child,
   }) async {
+    FocusScope.of(context).unfocus();
+    final owner = targets[parent]?['ref'];
+    bool current() => ready() && targets[parent]?['ref'] == owner;
+    // Manual selection always supersedes any outstanding suggestion.
+    setState(() => pending.remove(kind));
     final entry = await showDialog<Json>(
       context: context,
       builder: (_) => _Directory(
         api: api,
         kind: kind,
         label: label,
-        parent: targets[parent]?['ref'],
-        recipientName: deliveryName,
-        phone: phone,
-        active: ready,
+        parent: owner,
+        term: queryFor(kind),
+        initial: candidates[kind],
+        matches: (r) => matches(kind, r),
+        active: current,
       ),
     );
-    if (entry != null && ready() && !loadingRecipient) {
+    if (entry != null && current() && !loadingRecipient) {
       change(() {
+        forget(kind);
         targets[kind] = entry;
-        if (child != null) targets.remove(child);
+        if (child != null) forget(child);
       });
+      follow(kind);
     }
   }
 
-  Widget pick(String kind, String label, {String? parent, String? child}) =>
-      OutlinedButton(
-        onPressed: parent != null && targets[parent] == null
-            ? null
-            : () => lookup(kind, label, parent: parent, child: child),
-        child: Text(_join([label, targets[kind]?['name']])),
-      );
+  Widget pick(String kind, String label, {String? parent, String? child}) {
+    final rows = candidates[kind];
+    final choice = targets[kind];
+    final choosing = choice == null && rows != null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        OutlinedButton.icon(
+          onPressed:
+              !ready() ||
+                  loadingRecipient ||
+                  (parent != null && targets[parent] == null)
+              ? null
+              : () => lookup(kind, label, parent: parent, child: child),
+          icon: Icon(
+            suggested.contains(kind)
+                ? Icons.auto_awesome
+                : Icons.arrow_drop_down,
+          ),
+          label: Text(_join([label, choice?['name'], choice?['phone']])),
+        ),
+        if (pending.containsKey(kind))
+          const LinearProgressIndicator()
+        else if (failed.contains(kind))
+          Text(tr.parcelLookupFailed)
+        else if (choosing)
+          Text(
+            rows.isEmpty
+                ? tr.parcelNoMatches
+                : rows.length >= 50
+                ? tr.parcelMoreChoices
+                : tr.parcelPickManually,
+          ),
+      ],
+    );
+  }
 
   Future<void> submit() async {
     if (!valid || busy) return;
+    FocusScope.of(context).unfocus();
     final recipient = this.recipient;
     final seen = widget.state['seen'] as Json;
     final operation = _uuid.v4();
@@ -738,7 +969,12 @@ class _ShipmentState extends State<Shipment> {
         "${g['name']} · ${_boxSize(g)} · ${g['count']} × ${_displayUnits(g['gross_g'], 3)} ${tr.parcelKg}",
       if (create) ...[
         tr.parcelCreate,
-        _join([origin, for (final v in targets.values) v['name']]),
+        _join([
+          origin,
+          for (final k in ['cities', 'branches', 'recipients', 'contacts'])
+            targets[k]?['name'],
+          targets['contacts']?['phone'],
+        ]),
         description,
         price,
       ] else
@@ -868,6 +1104,8 @@ class _ShipmentState extends State<Shipment> {
             'delivery_details': tr.parcelAddress,
           }.entries)
             TextFormField(
+              onTapOutside: (_) =>
+                  FocusManager.instance.primaryFocus?.unfocus(),
               controller: fields[field.key],
               keyboardType: field.key == 'phone'
                   ? TextInputType.phone
@@ -881,6 +1119,7 @@ class _ShipmentState extends State<Shipment> {
               ),
               onChanged: (_) => change(() {
                 edited.add(field.key);
+                if (field.key == 'delivery_details') sourceAddress = null;
                 clearLookup(field.key);
               }),
             ),
@@ -903,6 +1142,7 @@ class _ShipmentState extends State<Shipment> {
           : 0;
       final value = g[k] as int;
       return TextFormField(
+        onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
         key: ValueKey((k, preset)),
         initialValue: value <= 0
             ? ''
@@ -1092,6 +1332,8 @@ class _ShipmentState extends State<Shipment> {
             : AbsorbPointer(
                 absorbing: busy,
                 child: ListView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
                   padding: const EdgeInsets.all(12),
                   children: [
                     _block(
@@ -1146,7 +1388,17 @@ class _ShipmentState extends State<Shipment> {
                           contentPadding: EdgeInsets.zero,
                           value: create,
                           title: Text(tr.parcelCreate),
-                          onChanged: (v) => change(() => create = v),
+                          onChanged: (v) {
+                            FocusScope.of(context).unfocus();
+                            change(() {
+                              create = v;
+                              pending.clear();
+                              candidates.clear();
+                              failed.clear();
+                              updateMethod();
+                            });
+                            startLookup();
+                          },
                         ),
                       if (!create)
                         _input(
@@ -1167,6 +1419,8 @@ class _ShipmentState extends State<Shipment> {
                               for (final o in origins)
                                 o['name'] as String: o['name'] as String,
                             }, (v) => change(() => origin = v)),
+                            if (create && suggested.isNotEmpty)
+                              Text(tr.parcelVerifyMatches),
                             pick('cities', tr.parcelCity, child: 'branches'),
                             pick('branches', tr.parcelBranch, parent: 'cities'),
                             if (create) ...[
@@ -1183,6 +1437,10 @@ class _ShipmentState extends State<Shipment> {
                                 parent: 'recipients',
                               ),
                               TextFormField(
+                                onTapOutside: (_) => FocusManager
+                                    .instance
+                                    .primaryFocus
+                                    ?.unfocus(),
                                 controller: contents,
                                 decoration: InputDecoration(
                                   labelText: tr.parcelDescription,
@@ -1193,9 +1451,16 @@ class _ShipmentState extends State<Shipment> {
                               ),
                             ],
                             OutlinedButton(
-                              onPressed: canQuote ? quote : null,
+                              onPressed: canQuote && !quoting
+                                  ? () {
+                                      FocusScope.of(context).unfocus();
+                                      quote();
+                                    }
+                                  : null,
                               child: Text(tr.parcelQuote),
                             ),
+                            if (quoting) const LinearProgressIndicator(),
+                            if (quoteFailure != null) Text(quoteFailure!),
                             if (estimate != null) Text(price),
                           ],
                         ),
@@ -1279,141 +1544,5 @@ class _PhotoState extends State<_Photo> {
     builder: (_, snap) => snap.hasData
         ? Image.memory(snap.data!, width: 54, height: 50, fit: BoxFit.cover)
         : const Icon(Icons.photo_outlined),
-  );
-}
-
-class _Directory extends StatefulWidget {
-  const _Directory({
-    required this.api,
-    required this.kind,
-    required this.label,
-    required this.recipientName,
-    this.phone,
-    this.parent,
-    required this.active,
-  });
-  final String kind, label, recipientName;
-  final String? parent, phone;
-  final BamDude api;
-  final Active active;
-  @override
-  State<_Directory> createState() => _DirectoryState();
-}
-
-class _DirectoryState extends State<_Directory> {
-  late String term = widget.kind == 'recipients'
-      ? String.fromCharCodes(widget.recipientName.runes.take(100))
-      : '';
-  String? hint(Json row) {
-    if (widget.kind == 'contacts' &&
-        widget.phone != null &&
-        _uaPhone(row['phone']) == widget.phone) {
-      return tr.parcelPhoneMatch;
-    }
-    if (widget.kind == 'recipients' &&
-        widget.recipientName.isNotEmpty &&
-        _text(row['name']).toLowerCase() ==
-            widget.recipientName.toLowerCase()) {
-      return tr.parcelNameMatch;
-    }
-    return null;
-  }
-
-  bool busy = false;
-  String? error;
-  List<Json> rows = [];
-  int page = 1;
-  Future<void> find(int n) async {
-    if (busy) return;
-    setState(() {
-      busy = true;
-      rows = [];
-      error = null;
-    });
-    try {
-      rows = asRows(
-        await widget.api.postPath('$_np/directory', {
-          'kind': widget.kind,
-          'query': term.trim(),
-          'parent': widget.parent,
-          'page': n,
-        }, active: () => mounted && widget.active()),
-      );
-      page = n;
-      if (rows.isEmpty) error = tr.parcelNoMatches;
-    } catch (e) {
-      error = explain(e);
-    } finally {
-      if (mounted) setState(() => busy = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text(widget.label),
-    content: SizedBox(
-      width: 380,
-      height: 350,
-      child: Column(
-        children: [
-          TextFormField(
-            initialValue: term,
-            enabled: !busy,
-            maxLength: 100,
-            onChanged: (v) => setState(() {
-              term = v;
-              rows = [];
-              page = 1;
-              error = null;
-            }),
-            decoration: InputDecoration(labelText: tr.parcelLookup),
-          ),
-          FilledButton(
-            onPressed:
-                busy ||
-                    (['cities', 'recipients'].contains(widget.kind) &&
-                        term.trim().length < 2)
-                ? null
-                : () => find(1),
-            child: Text(tr.parcelLookup),
-          ),
-          if (busy && ModalRoute.isCurrentOf(context) == true)
-            const LinearProgressIndicator(),
-          if (error != null) Text(error!, maxLines: 2),
-          Expanded(
-            child: ListView(
-              children: [
-                for (final r in rows)
-                  ListTile(
-                    title: Text(r['name']),
-                    subtitle: hint(r) == null && r['phone'] == null
-                        ? null
-                        : Text(_join([r['phone'], hint(r)])),
-                    onTap: widget.active()
-                        ? () => Navigator.pop(context, r)
-                        : null,
-                  ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    ),
-    actions: [
-      if (page > 1)
-        IconButton(
-          onPressed: busy ? null : () => find(page - 1),
-          icon: const Icon(Icons.chevron_left),
-        ),
-      if (rows.isNotEmpty)
-        IconButton(
-          onPressed: () => find(page + 1),
-          icon: const Icon(Icons.chevron_right),
-        ),
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: Text(tr.msgBack),
-      ),
-    ],
   );
 }
