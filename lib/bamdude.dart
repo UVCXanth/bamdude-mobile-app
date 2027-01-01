@@ -422,6 +422,18 @@ class BamDude {
   Future<dynamic> postPath(String path, Json body, {bool Function()? active}) =>
       _send(path, active ?? () => true, body: body);
 
+  Future<dynamic> setOrderQuantity(
+    int order,
+    int line,
+    int quantity,
+    Active active,
+  ) => _send(
+    'projects/$order/lines/$line',
+    active,
+    method: 'PATCH',
+    body: {'quantity': quantity},
+  );
+
   Future<dynamic> recordParcelExpense(
     int issue,
     String operation,

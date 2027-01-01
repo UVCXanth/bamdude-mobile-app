@@ -17,7 +17,11 @@ The two [demo screenshots](docs/screenshots/) are licensed separately under
 
 ## Dispatches (preview)
 
-In Orders, use Shipment beside a reserved product or part to issue a partial quantity with one waybill. Use a BamDude user session and a server with the [shipping changes](https://github.com/kainpl/bamdude/pull/186). The original issue form remains available. Choose identical or mixed boxes, attach DrukArmy photos to eligible orders and review the estimate before booking where enabled. Set the Nova Poshta key in the BamDude web UI. The phone talks only to BamDude.
+In Orders → Stock, use Issue or Shipment beside a product or part. Enter the actual quantity for this batch. BamDude uses reserved units first and receives any missing ready units in the same transaction as the issue. No separate receipt is needed. Kits still require assembly.
+
+For a product with confirmed surplus, entering more than the remaining plan first increases that line by the difference. For linked orders, sign in as the DrukArmy request owner. Keep the app open while BamDude confirms the increased take (about a minute). The plan is a separate change and can persist if you stop or dispatch fails. Check the order and the take before retrying.
+
+Shipment requires a BamDude user session and a server with the [shipping changes](https://github.com/kainpl/bamdude/pull/186). Choose identical or mixed boxes, attach DrukArmy photos to eligible orders and review the estimate before booking where enabled. Set the Nova Poshta key in the BamDude web UI. The phone talks only to BamDude.
 
 Photos upload to the order immediately and stay there if you cancel. After a lost response, check Dispatch notes & labels before trying again. Each print rule requires an explicit action. The system share sheet can transfer private address labels to other apps. A Bridge queue acknowledgement does not confirm physical printing.
 
@@ -38,7 +42,7 @@ Android background checks are periodic. The optional [iOS Live Activity](docs/ap
 
 ## Build and test
 
-Version **0.8.7+14** uses Flutter 3.50.4 and Dart 3.14.4. Start with the [Flutter setup guide](https://docs.flutter.dev/get-started/install). The Android build used JDK 21.
+Version **0.8.8+15** uses Flutter 3.50.4 and Dart 3.14.4. Start with the [Flutter setup guide](https://docs.flutter.dev/get-started/install). The Android build used JDK 21.
 
 ```sh
 git clone https://github.com/UVCXanth/bamdude-mobile-app.git

@@ -12,58 +12,81 @@ Future<bool> perform(
   Future<String?> Function(Active) run, {
   bool danger = false,
   void Function(Object)? onFailure,
+  ValueNotifier<int>? countdown,
 }) async {
   var busy = false;
+  Future<dynamic>? dismissed;
   String? message;
   final sent = await showDialog<bool>(
     context: context,
     barrierDismissible: false,
-    builder: (ctx) => StatefulBuilder(
-      builder: (ctx, update) => PopScope(
-        canPop: !busy,
-        child: AlertDialog(
-          backgroundColor: panel,
-          title: Text(title),
-          scrollable: true,
-          content: Text(text),
-          actions: [
-            TextButton(
-              onPressed: busy ? null : () => Navigator.pop(ctx),
-              child: Text(tr.msgBack),
-            ),
-            FilledButton(
-              style: danger
-                  ? FilledButton.styleFrom(
-                      backgroundColor: const Color(0xfffb9992),
-                    )
-                  : null,
-              onPressed: busy
-                  ? null
-                  : () async {
-                      update(() => busy = true);
-                      bool active() =>
-                          ctx.mounted &&
-                          context.mounted &&
-                          ModalRoute.of(ctx)!.isCurrent &&
-                          WidgetsBinding.instance.lifecycleState ==
-                              AppLifecycleState.resumed;
-                      var success = false;
-                      try {
-                        message = await run(active) ?? tr.msgRequestAccepted;
-                        success = true;
-                      } catch (e) {
-                        onFailure?.call(e);
-                        message = explain(e);
-                      }
-                      if (ctx.mounted) Navigator.pop(ctx, success);
-                    },
-              child: Text(busy ? tr.msgPleaseWait : tr.msgConfirm),
-            ),
-          ],
+    builder: (ctx) {
+      dismissed ??= ModalRoute.of(ctx)!.completed;
+      return StatefulBuilder(
+        builder: (ctx, update) => PopScope(
+          canPop: !busy,
+          child: AlertDialog(
+            backgroundColor: panel,
+            title: Text(title),
+            scrollable: true,
+            content: !busy || countdown == null
+                ? Text(text)
+                : ValueListenableBuilder<int>(
+                    valueListenable: countdown,
+                    builder: (_, seconds, _) => seconds <= 0
+                        ? Text(text)
+                        : Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(tr.issueWait('$seconds')),
+                              TextButton(
+                                onPressed: () => countdown.value = -1,
+                                child: Text(tr.issueStop),
+                              ),
+                            ],
+                          ),
+                  ),
+            actions: [
+              TextButton(
+                onPressed: busy ? null : () => Navigator.pop(ctx),
+                child: Text(tr.msgBack),
+              ),
+              FilledButton(
+                style: danger
+                    ? FilledButton.styleFrom(
+                        backgroundColor: const Color(0xfffb9992),
+                      )
+                    : null,
+                onPressed: busy
+                    ? null
+                    : () async {
+                        update(() => busy = true);
+                        bool active() =>
+                            ctx.mounted &&
+                            context.mounted &&
+                            ModalRoute.of(ctx)!.isCurrent &&
+                            WidgetsBinding.instance.lifecycleState ==
+                                AppLifecycleState.resumed;
+                        var success = false;
+                        try {
+                          message = await run(active) ?? tr.msgRequestAccepted;
+                          success = true;
+                        } catch (e) {
+                          onFailure?.call(e);
+                          message = explain(e);
+                        }
+                        if (ctx.mounted) Navigator.pop(ctx, success);
+                      },
+                child: Text(busy ? tr.msgPleaseWait : tr.msgConfirm),
+              ),
+            ],
+          ),
         ),
-      ),
-    ),
+      );
+    },
   );
+  // The dialog can still build during its exit animation.
+  if (countdown != null) dismissed?.whenComplete(countdown.dispose);
   if (context.mounted && message != null) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()

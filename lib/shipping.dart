@@ -19,6 +19,219 @@ final _number = RegExp(r'^[0-9]{14}$');
 String _join(Iterable<Object?> values) =>
     values.where((v) => v != null && v != '').join(' · ');
 
+// The server computes can_receive for each item, accounting for other lines,
+// previous receipts and defects. Kits that still need assembly stay separate.
+int inPlan(Json item) =>
+    ((item['held'] as int) + (item['can_receive'] as int? ?? 0)).clamp(
+      0,
+      1000000,
+    );
+
+int issueLimit(Json item) {
+  final ready = inPlan(item);
+  final ordered = item['ordered'];
+  final over = item['over'];
+  if (item['mode'] != 'product' ||
+      ordered is! int ||
+      over is! int ||
+      over <= 0 ||
+      ordered < 1 ||
+      ordered >= 1000000 ||
+      item['issued'] != ordered - ready ||
+      item['can_assemble'] != 0) {
+    return ready;
+  }
+  return ready + over.clamp(0, 1000000 - ordered);
+}
+
+int _toReceive(Json item, int units) =>
+    (units - (item['held'] as int)).clamp(0, units);
+
+String issueBreakdown(Json order, Json item, int units) {
+  final receive = _toReceive(item, units);
+  final extra = units - inPlan(item);
+  return [
+    tr.issueSources('${units - receive}', '$receive'),
+    if (extra > 0) ...[
+      tr.issueOver(
+        '${item['ordered']}',
+        '${item['ordered'] + extra}',
+        '$extra',
+      ),
+      if (order['drukarmy_request_id'] != null) tr.issueTake('$extra'),
+    ],
+  ].join('\n');
+}
+
+// Called only after confirming and validating the original order + stock snapshot.
+// A line edit is a separate commit. Never repeat it or undo another operator's work.
+Future<void> prepareIssue(
+  BamDude api,
+  Json order,
+  Json state,
+  Json line,
+  int units,
+  Active active,
+  ValueNotifier<int> countdown,
+) async {
+  final extra = units - inPlan(line);
+  final linked = order['drukarmy_request_id'] != null;
+  if (extra <= 0 && !linked) return;
+  final path = "projects/${order['id']}";
+  final daPath = "drukarmy/orders/${order['id']}";
+  final pending = FarmError(tr.issuePending, 409);
+  const eq = DeepCollectionEquality();
+  final session = api.sessionId;
+  bool ready() => active() && session == api.sessionId && countdown.value >= 0;
+  if (extra <= 0) {
+    // A previous increase may still be waiting for DrukArmy after a disconnect.
+    if (api.key.isNotEmpty) return;
+    final da = await api.readPath(daPath);
+    final take = da?['take'];
+    if (da == null ||
+        take == null ||
+        (da['shipping']?['product_id'] == line['product_id'] &&
+            (take['sending'] != null ||
+                take['ask'] != null ||
+                (take['ours'] is int &&
+                    take['ours'] > take['reserved'] + take['correction'])))) {
+      throw pending;
+    }
+    if (!ready()) throw changed;
+    return;
+  }
+  if (units > issueLimit(line) || state['seen'] is! Json || !ready()) {
+    throw changed;
+  }
+  final target = (line['ordered'] as int) + extra;
+  Future<Json> sync() async {
+    if (!ready()) throw changed;
+    final da = await api.postPath('$daPath/read', {}, active: ready);
+    final take = da?['take'];
+    if (da?['mine'] != true ||
+        da['request_id'] != order['drukarmy_request_id'] ||
+        da['sync_held'] != false ||
+        da['shipping']?['product_id'] != line['product_id'] ||
+        da['shipping']?['why_not'] != null ||
+        take is! Json ||
+        take['take_id'] is! int ||
+        take['read_at'] == null ||
+        take['connected'] != true ||
+        take['state'] != 'accepted' ||
+        take['ask'] != null ||
+        take['trouble'] != null ||
+        take['no_answer'] == true ||
+        !ready()) {
+      throw pending;
+    }
+    return take;
+  }
+
+  Json? before;
+  if (linked) {
+    if (api.key.isNotEmpty) throw FarmError(tr.parcelLogin);
+    before = await sync();
+    if (before['sending'] != null ||
+        before['ours'] != before['reserved'] + before['correction'] ||
+        before['shipped'] >= before['reserved']) {
+      throw pending;
+    }
+    if (!eq.equals(order, await api.readPath(path)) ||
+        !eq.equals(state, await api.readPath('$path/fulfilment')) ||
+        !ready()) {
+      throw changed;
+    }
+  }
+  try {
+    final edited = await api.setOrderQuantity(
+      order['id'],
+      line['line_id'],
+      target,
+      ready,
+    );
+    if (edited['id'] != order['id'] ||
+        edited['status'] != 'active' ||
+        edited['drukarmy_request_id'] != order['drukarmy_request_id'] ||
+        edited['customer_id'] != order['customer_id'] ||
+        !ready()) {
+      throw changed;
+    }
+    if (before != null) {
+      final reserved = before['reserved'] + extra;
+      bool matches(Json take) =>
+          take['take_id'] == before!['take_id'] &&
+          take['correction'] == before['correction'] &&
+          take['shipped'] == before['shipped'] &&
+          take['ours'] == before['ours'] + extra;
+      var take = await sync();
+      if (!matches(take)) throw pending;
+      if (take['sending'] == reserved &&
+          take['reserved'] == before['reserved']) {
+        // BamDude debounces edits for 60 seconds. Only re-read, never re-PATCH.
+        for (var seconds = 61; seconds > 0; seconds--) {
+          countdown.value = seconds;
+          await Future<void>.delayed(const Duration(seconds: 1));
+          if (!ready()) throw changed;
+        }
+        countdown.value = 0;
+        take = await sync();
+      }
+      if (!matches(take) ||
+          take['reserved'] != reserved ||
+          take['sending'] != null ||
+          take['read_at'] == before['read_at']) {
+        throw pending;
+      }
+    }
+    if (!ready() || !eq.equals(edited, await api.readPath(path))) throw changed;
+    final latest = await api.readPath('$path/fulfilment') as Json;
+    final row = asRows(latest['lines'])
+        .singleWhere((r) => r['line_id'] == line['line_id']);
+    if (!ready() ||
+        row['ordered'] != target ||
+        inPlan(row) < units ||
+        !eq.equals({
+          ...line,
+          'ordered': target,
+          'can_receive': line['can_receive'] + extra,
+          'over': row['over'],
+        }, row) ||
+        !eq.equals(latest['seen'], state['seen']) ||
+        !eq.equals(latest['recipient'], state['recipient']) ||
+        latest['customer_id'] != state['customer_id'] ||
+        latest['closes_to_stock'] != false) {
+      throw changed;
+    }
+  } catch (e) {
+    if (countdown.value < 0) throw FarmError(tr.issueCheckPlan, 409);
+    throw FarmError('${tr.issueCheckPlan} ${explain(e)}', 409);
+  }
+}
+
+Json issueLine(Json line, Json? part, int units) {
+  final item = part ?? line;
+  RangeError.checkValueInInterval(units, 1, issueLimit(item), 'units');
+  final receive = _toReceive(item, units);
+  final quantities = <String, dynamic>{
+    if (receive > 0) 'receive': receive,
+    'issue': units,
+  };
+  return {
+    'line_id': line['line_id'],
+    if (part == null)
+      ...quantities
+    else
+      'parts': [
+        {'part_id': part['part_id'], ...quantities},
+      ],
+  };
+}
+
+Json documentsSeen(Json seen) => {
+  'issue_id': seen['issue_id'],
+  'write_off_id': seen['write_off_id'],
+};
+
 Widget _choice<T extends Object>(
   String label,
   T? current,
@@ -95,7 +308,8 @@ class _ShipmentState extends State<Shipment> {
   BamDude get api => widget.api;
   String get orderId => widget.order['id'].toString();
   Json get item => widget.part ?? widget.line;
-  late final int held = item['held'];
+  late final int available = issueLimit(item);
+  bool get validUnits => units > 0 && units <= available;
   late final String? session = api.sessionId;
   bool ready() =>
       mounted &&
@@ -152,15 +366,10 @@ class _ShipmentState extends State<Shipment> {
             ].every((k) => g[k] > 0 && g[k] <= 10000),
       );
   bool get canQuote =>
-      packed &&
-      units > 0 &&
-      units <= held &&
-      origin != null &&
-      targets['branches'] != null;
+      packed && validUnits && origin != null && targets['branches'] != null;
   bool get valid =>
       packed &&
-      units > 0 &&
-      units <= held &&
+      validUnits &&
       (!report || selected.isNotEmpty) &&
       (create
           ? (enabled &&
@@ -181,7 +390,7 @@ class _ShipmentState extends State<Shipment> {
   @override
   void initState() {
     super.initState();
-    units = held;
+    units = inPlan(item);
     load();
   }
 
@@ -300,23 +509,10 @@ class _ShipmentState extends State<Shipment> {
     final seen = widget.state['seen'] as Json;
     final operation = _uuid.v4();
     final Json body = {
-      'lines': [
-        {
-          'line_id': widget.line['line_id'],
-          if (widget.part == null)
-            'issue': units
-          else
-            'parts': [
-              {'part_id': item['part_id'], 'issue': units},
-            ],
-        },
-      ],
+      'lines': [issueLine(widget.line, widget.part, units)],
       'complete': false,
       'recipient': recipient,
-      'seen': {
-        'issue_id': seen['issue_id'],
-        'write_off_id': seen['write_off_id'],
-      },
+      'seen': documentsSeen(seen),
       'packing': {'groups': groups},
       if (report) 'report': {'method': 'np', 'photos': selected.toList()},
       if (create)
@@ -342,7 +538,8 @@ class _ShipmentState extends State<Shipment> {
         recipient['phone'],
         recipient['delivery_details'],
       ]),
-      '${tr.parcelQuantity} $units / $held',
+      '${tr.parcelQuantity} $units / $available',
+      issueBreakdown(widget.order, item, units),
       '${tr.parcelPlaces} $places',
       for (final g in groups)
         "${g['name']} · ${g['count']} × ${g['gross_g']} g",
@@ -360,6 +557,7 @@ class _ShipmentState extends State<Shipment> {
     ].join('\n');
     int? issued;
     bool attempted = false, uncertain = false;
+    final countdown = ValueNotifier(0);
     setState(() => busy = true);
     await perform(context, tr.parcelSend, summary, (active) async {
       if (attempted) throw changed;
@@ -373,6 +571,17 @@ class _ShipmentState extends State<Shipment> {
         throw changed;
       }
       attempted = true;
+      if (widget.part == null) {
+        await prepareIssue(
+          api,
+          widget.order,
+          widget.state,
+          widget.line,
+          units,
+          current,
+          countdown,
+        );
+      }
       try {
         final result = await api.postPath(
           '$path/fulfilment',
@@ -393,7 +602,7 @@ class _ShipmentState extends State<Shipment> {
         }
         return tr.parcelCheck;
       }
-    });
+    }, countdown: countdown);
     if (!mounted) return;
     if (issued != null || uncertain) {
       Navigator.pushReplacement<void, void>(
@@ -546,7 +755,7 @@ class _ShipmentState extends State<Shipment> {
                     onPressed: fresh && valid && !busy ? submit : null,
                     icon: const Icon(Icons.local_shipping_outlined),
                     label: Text(
-                      '${tr.parcelConfirm} · $units / $held · 📦 $places',
+                      '${tr.parcelConfirm} · $units / $available · 📦 $places',
                     ),
                   ),
                 ),
@@ -583,10 +792,23 @@ class _ShipmentState extends State<Shipment> {
                           ]),
                         ),
                         _input(
-                          '${tr.parcelQuantity} / $held',
+                          '${tr.parcelQuantity} / $available',
                           '$units',
-                          (s) => change(() => units = int.tryParse(s) ?? 0),
+                          (s) => change(
+                            () => units = int.tryParse(s, radix: 10) ?? 0,
+                          ),
                           digits: true,
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          validUnits
+                              ? issueBreakdown(widget.order, item, units)
+                              : tr.msgEnterAValueFromTo('1', '$available'),
+                          style: validUnits
+                              ? null
+                              : TextStyle(
+                                  color: Theme.of(context).colorScheme.error,
+                                ),
                         ),
                       ],
                     ),
