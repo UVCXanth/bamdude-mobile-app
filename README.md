@@ -15,6 +15,12 @@ The app's source code is licensed under the [MIT License](LICENSE).
 The two [demo screenshots](docs/screenshots/) are licensed separately under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See the [ready-to-use credit](docs/screenshots/README.md).
 
+## Dispatches (preview)
+
+In Orders, use Shipment beside a reserved product or part to issue a partial quantity with one waybill. Use a BamDude user session and a server with the [shipping changes](https://github.com/kainpl/bamdude/pull/186). The original issue form remains available. Choose identical or mixed boxes, attach DrukArmy photos to eligible orders and review the estimate before booking where enabled. Set the Nova Poshta key in the BamDude web UI. The phone talks only to BamDude.
+
+Photos upload to the order immediately and stay there if you cancel. After a lost response, check Dispatch notes & labels before trying again. Each print rule requires an explicit action. The system share sheet can transfer private address labels to other apps. A Bridge queue acknowledgement does not confirm physical printing.
+
 ## Try it
 
 On a printer with built-in auto-stock enabled, **Fitted a new spool** appears beside eligible inputs. Verify the group, weight and input before confirming. The app checks the assigned spool and reports whether its profile was sent or queued for later. If the slot or stock changed, it refreshes the assignment without taking another reel. A deferred profile needs no second confirmation. Resume printing separately. This requires the server's next-full API. Older servers keep the manual picker.

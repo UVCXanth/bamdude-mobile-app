@@ -5,6 +5,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:http/http.dart' as http;
+
 import 'plate.dart';
 
 part 'operations.dart';
@@ -91,6 +93,7 @@ class BamDude {
     bool Function()? active,
     String? identity,
     bool image = false,
+    bool pdf = false,
     String? method,
   }) async {
     final uri = server.resolve('/api/v1/$path');
@@ -111,7 +114,11 @@ class BamDude {
     }
     req.headers.set(
       HttpHeaders.acceptHeader,
-      image ? 'image/*' : 'application/json',
+      pdf
+          ? 'application/pdf'
+          : image
+          ? 'image/*'
+          : 'application/json',
     );
     if (auth) {
       if (key.isNotEmpty) {
@@ -128,7 +135,14 @@ class BamDude {
         req.cookies.add(Cookie('bamdude_refresh', refresh));
       }
     }
-    if (body != null) {
+    if (body is http.MultipartRequest) {
+      final stream = body.finalize();
+      req.headers.contentType = ContentType.parse(
+        body.headers['content-type']!,
+      );
+      req.contentLength = body.contentLength;
+      await req.addStream(stream);
+    } else if (body != null) {
       req.headers.contentType = ContentType.json;
       req.add(utf8.encode(jsonEncode(body)));
     }
@@ -179,6 +193,24 @@ class BamDude {
         >= 300 && < 400 => tr.msgServerRedirectedTheRequestEnterTheFinal,
         _ => tr.msgServerErrorHTTP((code).toString()),
       }, code);
+    }
+    if (pdf) {
+      if (res.headers.contentType?.mimeType != 'application/pdf') {
+        await res.drain<void>();
+        throw changed;
+      }
+      final bytes = BytesBuilder(copy: false);
+      await for (final chunk in res) {
+        if (bytes.length + chunk.length > 32 * 1024 * 1024) {
+          throw FarmError(tr.parcelPdf);
+        }
+        bytes.add(chunk);
+      }
+      final data = bytes.takeBytes();
+      if (data.length < 5 || String.fromCharCodes(data.take(5)) != '%PDF-') {
+        throw changed;
+      }
+      return data;
     }
     if (image) {
       final bytes = BytesBuilder(copy: false);
@@ -354,11 +386,53 @@ class BamDude {
     return data['descriptions'] as Json;
   }
 
+  Future<Json> dispatchPhoto(int order, Uint8List bytes, Active active) async {
+    if (bytes.isEmpty || bytes.length > 20 * 1024 * 1024) {
+      throw FarmError(tr.msgImageTooLarge);
+    }
+    final path = 'drukarmy/orders/$order/photos';
+    final form = http.MultipartRequest('POST', server.resolve('/api/v1/$path'))
+      ..files.add(
+        http.MultipartFile.fromBytes('file', bytes, filename: 'parcel.jpg'),
+      );
+    return await _request(
+      path,
+      body: form,
+      active: active,
+    ).timeout(const Duration(seconds: 60)) as Json;
+  }
+
+  Future<Uint8List> dispatchThumbnail(int id) async =>
+      await _get('drukarmy/photos/$id?small=true', image: true) as Uint8List;
+
+  Future<Uint8List> dispatchSheet(
+    int issue,
+    Json request,
+    Active active,
+  ) async => await _request(
+    'nova-poshta/issues/$issue/sheet.pdf',
+    body: request,
+    pdf: true,
+    active: active,
+  ).timeout(const Duration(seconds: 60)) as Uint8List;
+
   Future<dynamic> readPath(String path, {String? identity}) =>
       _get(path, identity: identity);
 
   Future<dynamic> postPath(String path, Json body, {bool Function()? active}) =>
       _send(path, active ?? () => true, body: body);
+
+  Future<dynamic> recordParcelExpense(
+    int issue,
+    String operation,
+    String? paid,
+    Active active,
+  ) => _send(
+    'nova-poshta/issues/$issue/expense',
+    active,
+    method: 'PUT',
+    body: {'operation': operation, 'paid_uah': paid},
+  );
 
   Future<dynamic> postIds(
     String path,

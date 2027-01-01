@@ -12,7 +12,9 @@
 		<true/>
 	</dict>
 	<key>NSCameraUsageDescription</key>
-	<string>Scan spool QR codes in BamDude.</string>
+	<string>Scan spool QR codes and take dispatch photos in BamDude.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Select dispatch photos for your order.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
