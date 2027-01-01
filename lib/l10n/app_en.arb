@@ -1659,6 +1659,8 @@
   "issueCheckPlan": "Nothing issued. The plan may have changed. Refresh the order before retrying.",
   "parcelGroup": "Identical parcels",
   "parcelBox": "Box",
+  "parcelBoxSize": "{size} mm",
+  "@parcelBoxSize": {"placeholders": {"size": {"type": "String"}}},
   "parcelAdd": "Another group",
   "parcelOwn": "Custom box",
   "parcelDimensions": "Length × width × height, mm",
