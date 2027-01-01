@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'actions.dart';
 import 'labels.dart';
+import 'shipping.dart';
 import 'bamdude.dart';
 import 'main.dart' show amber, dim, mint, panel;
 
@@ -488,7 +489,43 @@ class _OrdersPageState extends State<OrdersPage> {
     }
   }
 
+  Future<void> shipment(
+    Json order, [
+    Json? state,
+    Json? line,
+    Json? part,
+  ]) async {
+    if (widget.api.key.isNotEmpty) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(tr.parcelLogin)));
+      return;
+    }
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => state == null
+            ? Dispatches(api: widget.api, fresh: widget.fresh, order: order)
+            : Shipment(
+                api: widget.api,
+                fresh: widget.fresh,
+                order: order,
+                state: state,
+                line: line!,
+                part: part,
+              ),
+      ),
+    );
+    if (mounted) reload();
+  }
+
   Iterable<Widget> stock(Json order, Json state, bool editable) sync* {
+    if (state['seen'] is Json && state['closes_to_stock'] == false) {
+      yield OutlinedButton.icon(
+        onPressed: () => shipment(order),
+        icon: const Icon(Icons.receipt_long_outlined),
+        label: Text(tr.parcelHistory),
+      );
+    }
     final issue =
         state['closes_to_stock'] == false &&
         state['customer_id'] is int &&
@@ -564,6 +601,14 @@ class _OrdersPageState extends State<OrdersPage> {
     yield Wrap(
       spacing: 8,
       children: [
+        if (issue && state['seen'] is Json && (item['held'] as int) > 0)
+          FilledButton.tonalIcon(
+            onPressed: editable
+                ? () => shipment(order, state, line, part)
+                : null,
+            icon: const Icon(Icons.local_shipping_outlined),
+            label: Text(tr.parcelTitle),
+          ),
         for (final e in limits.entries)
           if (e.value > 0)
             OutlinedButton(
