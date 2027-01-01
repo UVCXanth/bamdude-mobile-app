@@ -40,7 +40,29 @@ class _DispatchesState extends State<Dispatches> {
       markings = [];
   Json? note, booking, tracking;
   int place = 0;
-  late String profile = widget.profile ?? '';
+  String? profile;
+  String? expense;
+  String? confirmedExpense() {
+    final amount = tracking?['sender_kopecks'];
+    return amount is int ? (amount / 100).toStringAsFixed(2) : null;
+  }
+
+  bool get validExpense {
+    final value = expense;
+    return value != null &&
+        (value.isEmpty ||
+            (RegExp(r'^[0-9]{1,8}(?:[.][0-9]{1,2})?$').hasMatch(value) &&
+                double.parse(value) <= 10000000));
+  }
+
+  bool get pendingPrint =>
+      printId != null &&
+      (jobs.isEmpty ||
+          jobs.any(
+            (job) =>
+                !['submitted', 'failed', 'cancelled'].contains(job['state']),
+          ));
+
   String? error, printId;
   bool busy = false;
   String number = '';
@@ -56,6 +78,7 @@ class _DispatchesState extends State<Dispatches> {
   @override
   void initState() {
     super.initState();
+    profile = widget.profile;
     load();
   }
 
@@ -79,6 +102,7 @@ class _DispatchesState extends State<Dispatches> {
       note = null;
       booking = null;
       tracking = null;
+      expense = null;
       documents = [];
       markings = [];
       shipments = [];
@@ -124,6 +148,7 @@ class _DispatchesState extends State<Dispatches> {
           markings = asRows(await optional('$path/markings') ?? []);
         }
         profiles = asRows((await optional('$_np/profiles'))?['profiles'] ?? []);
+        if (profiles.isNotEmpty) profile ??= profiles.first['name'];
         if (place > places) place = 0;
         if (printId != null) {
           jobs = asRows(await optional('$_np/print/$printId') ?? []);
@@ -165,7 +190,16 @@ class _DispatchesState extends State<Dispatches> {
           printId = print;
           jobs = [];
         }
-        await api.postPath(url, body, active: current);
+        if (url == '$path/expense') {
+          await api.recordParcelExpense(
+            id!,
+            body['operation'],
+            body['paid_uah'],
+            current,
+          );
+        } else {
+          await api.postPath(url, body, active: current);
+        }
         return print == null ? tr.msgRequestAccepted : tr.parcelSent;
       },
     );
@@ -204,7 +238,7 @@ class _DispatchesState extends State<Dispatches> {
     final request = {'rule': rule, 'waybill': waybill, if (one) 'place': place};
     final info = _join([
       rule['kind'] == 'drukarmy' ? 'ДА' : 'НП',
-      rule['destination'],
+      pdf ? 'PDF' : profile,
       rule['sheet'],
       "${rule['copies']}×",
       if (rule['per_place'] == true) one ? '#$place' : tr.parcelAll,
@@ -212,7 +246,7 @@ class _DispatchesState extends State<Dispatches> {
     return OutlinedButton.icon(
       icon: Icon(pdf ? Icons.ios_share : Icons.print_outlined),
       label: Text(info),
-      onPressed: !active
+      onPressed: !active || (!pdf && pendingPrint)
           ? null
           : () async {
               if (pdf) {
@@ -236,6 +270,20 @@ class _DispatchesState extends State<Dispatches> {
     final travel = tracking?['tracking'];
     final verified = booking?['waybill'] == waybill && op != null;
     final da = report;
+    final cost = travel?['carrier_kopecks'];
+    final quoted = tracking?['estimated_uah'];
+    final stamp = DateTime.tryParse(travel?['checked_at']?.toString() ?? '')
+        ?.toLocal();
+    final labels = markings
+        .where((m) => m['place'] is int && m['place'] > 0)
+        .map((m) => m['place'])
+        .toSet();
+    final hasDa = documents.any(
+      (d) => d['current'] == true && d['kind'] == 'drukarmy',
+    );
+    final hasNp = place == 0
+        ? labels.length == places && places > 0
+        : labels.contains(place);
     return [
       _block(_join([note!['code'], note!['units']]), [
         SelectableText(
@@ -245,7 +293,52 @@ class _DispatchesState extends State<Dispatches> {
         if (da != null)
           Text(_join([tr.parcelDa, da['state'], da['parcel'], da['reason']])),
         if (travel != null)
-          Text(_join([tr.parcelNp, travel['status'], travel['checked_at']])),
+          Text(
+            _join([
+              tr.parcelNp,
+              travel['status'],
+              if (stamp != null) stamp.toString().substring(0, 16),
+            ]),
+          ),
+        if (verified && tracking != null) ...[
+          if (quoted != null) Text(_join([tr.parcelEstimate, '≈ $quoted ₴'])),
+          if (cost is int)
+            Text(
+              _join([tr.parcelTariff, '${(cost / 100).toStringAsFixed(2)} ₴']),
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+          const SizedBox(height: 8),
+          TextFormField(
+            initialValue: confirmedExpense() ?? '',
+            enabled: active,
+            maxLength: 11,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: InputDecoration(
+              labelText: tr.parcelPaid,
+              helperText: tr.parcelPaidHint,
+              helperMaxLines: 3,
+              counterText: '',
+              suffixText: '₴',
+            ),
+            onChanged: (v) =>
+                setState(() => expense = v.trim().replaceAll(',', '.')),
+          ),
+          if (expense != null)
+            OutlinedButton(
+              onPressed: active && validExpense
+                  ? () => command(
+                      tr.parcelSaveCost,
+                      '$path/expense',
+                      {
+                        'operation': op,
+                        'paid_uah': expense!.isEmpty ? null : expense,
+                      },
+                      details: expense!.isEmpty ? tr.parcelUnset : '$expense ₴',
+                    )
+                  : null,
+              child: Text(tr.parcelSaveCost),
+            ),
+        ],
         if (verified)
           OutlinedButton(
             onPressed: active
@@ -276,7 +369,7 @@ class _DispatchesState extends State<Dispatches> {
       if (_number.hasMatch(waybill))
         _block(tr.parcelSaved, [
           Text(
-            "ДА · ${documents.where((d) => d['current'] == true).length}    НП · ${markings.length}/$places",
+            "ДА · ${documents.where((d) => d['current'] == true).length}    НП · ${labels.length}/$places",
           ),
           if (da?['state'] == 'there' && da?['report_id'] != null)
             OutlinedButton(
@@ -304,9 +397,7 @@ class _DispatchesState extends State<Dispatches> {
             0: tr.parcelAll,
             for (var i = 1; i <= places; i++) i: '#$i',
           }, (v) => setState(() => place = v)),
-          if (documents.any(
-            (d) => d['current'] == true && d['kind'] == 'drukarmy',
-          ))
+          if (hasDa)
             action({
               'kind': 'drukarmy',
               'copies': 1,
@@ -314,7 +405,7 @@ class _DispatchesState extends State<Dispatches> {
               'destination': 'PDF',
               'per_place': true,
             }),
-          if (markings.isNotEmpty)
+          if (hasNp)
             action({
               'kind': 'nova_poshta',
               'copies': 1,
@@ -329,7 +420,16 @@ class _DispatchesState extends State<Dispatches> {
                 p['name'] as String: p['name'] as String,
             }, (v) => setState(() => profile = v)),
           if (selected != null)
-            for (final rule in asRows(selected!['rules'])) action(rule),
+            for (final rule in asRows(selected!['rules']))
+              if (rule['kind'] == 'drukarmy' ? hasDa : hasNp)
+                action(rule)
+              else
+                Text(
+                  _join([
+                    rule['kind'] == 'drukarmy' ? tr.parcelDa : tr.parcelNp,
+                    tr.parcelNeedDoc,
+                  ]),
+                ),
           if (printId != null) ...[
             Text(tr.parcelSent),
             if (jobs.isEmpty) Text(tr.parcelCheck),

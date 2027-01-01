@@ -1661,7 +1661,7 @@
   "parcelCreate": "Create one waybill with Nova Poshta",
   "parcelOff": "Automatic waybill creation is off on this server.",
   "parcelOrigin": "Dispatch location",
-  "parcelSetup": "Set your Nova Poshta key and dispatch location in BamDude settings.",
+  "parcelSetup": "Set the key and dispatch location in BamDude → Settings → Nova Poshta.",
   "parcelCity": "Destination city",
   "parcelBranch": "Destination branch",
   "parcelRecipient": "Recipient",
@@ -1698,5 +1698,16 @@
   "parcelAuto": "New waybill",
   "parcelNone": "Without a DrukArmy report",
   "parcelPick": "Choose",
-  "parcelNoMatches": "No matches"
+  "parcelNoMatches": "No matches",
+  "parcelCheckKey": "Check saved key",
+  "parcelKeyOk": "Key accepted · Senders",
+  "parcelKeyDenied": "Carrier rejected the key. Check your Nova Poshta account.",
+  "parcelKeyUnavailable": "Could not verify the key. Try again later.",
+  "parcelProfileHint": "Printing requires a separate confirmation for each document.",
+  "parcelPaid": "Paid by sender",
+  "parcelPaidHint": "Actual total for all parcels. Leave blank if unknown.",
+  "parcelSaveCost": "Save payment",
+  "parcelUnset": "Clear the recorded amount",
+  "parcelTariff": "Carrier price",
+  "parcelNeedDoc": "Save the document before printing."
 }

@@ -105,7 +105,24 @@ class _ShipmentState extends State<Shipment> {
   int units = 0;
   final groups = <Json>[];
   List<Json> boxes = [], origins = [], profiles = [];
-  String? origin, profile;
+  String? origin, profile, keyResult;
+  bool configured = false;
+
+  Future<void> checkKey() => work(() async {
+    keyResult = null;
+    final result = await api.postPath('$_np/key/check', {}, active: ready);
+    if (!ready()) throw changed;
+    final n = result['senders'];
+    keyResult = switch (result['status']) {
+      'ok' when n is int => _join([
+        tr.parcelKeyOk,
+        '$n${result['at_least'] == true ? '+' : ''}',
+      ]),
+      'denied' || 'refused' => tr.parcelKeyDenied,
+      'missing' || 'unreadable' => tr.parcelSetup,
+      _ => tr.parcelKeyUnavailable,
+    };
+  });
   Json? da, estimate;
   final selected = <int>{};
   final targets = <String, Json>{};
@@ -176,11 +193,13 @@ class _ShipmentState extends State<Shipment> {
       if (groups.isEmpty && boxes.isNotEmpty) {
         groups.add({...boxes.first, 'count': 1, 'gross_g': 0, 'units': null});
       }
-      if (settings['configured'] == true) origins = asRows(settings['origins']);
+      configured = settings['configured'] == true;
+      if (configured) origins = asRows(settings['origins']);
       enabled = settings['creation_enabled'] == true;
-      if (origins.length == 1) origin = origins.single['name'];
+      if (origins.isNotEmpty) origin = origins.first['name'];
       try {
         profiles = asRows((await api.readPath('$_np/profiles'))['profiles']);
+        if (profiles.isNotEmpty) profile = profiles.first['name'];
       } on FarmError catch (e) {
         if (e.status != 404) rethrow;
       }
@@ -579,6 +598,14 @@ class _ShipmentState extends State<Shipment> {
                     ),
                     _block(tr.parcelNp, [
                       if (origins.isEmpty) Text(tr.parcelSetup),
+                      if (configured) ...[
+                        OutlinedButton.icon(
+                          onPressed: ready() && !busy ? checkKey : null,
+                          icon: const Icon(Icons.vpn_key_outlined),
+                          label: Text(tr.parcelCheckKey),
+                        ),
+                        if (keyResult != null) Text(keyResult!),
+                      ],
                       if (!enabled) Text(tr.parcelOff),
                       if (enabled && origins.isNotEmpty)
                         SwitchListTile(
@@ -682,6 +709,7 @@ class _ShipmentState extends State<Shipment> {
                             ),
                         ],
                       ]),
+                    if (profiles.isNotEmpty) Text(tr.parcelProfileHint),
                     if (profiles.isNotEmpty)
                       _choice<String>(tr.parcelProfile, profile ?? '', {
                         '': tr.parcelNoPrint,

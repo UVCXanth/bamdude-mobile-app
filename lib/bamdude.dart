@@ -422,6 +422,18 @@ class BamDude {
   Future<dynamic> postPath(String path, Json body, {bool Function()? active}) =>
       _send(path, active ?? () => true, body: body);
 
+  Future<dynamic> recordParcelExpense(
+    int issue,
+    String operation,
+    String? paid,
+    Active active,
+  ) => _send(
+    'nova-poshta/issues/$issue/expense',
+    active,
+    method: 'PUT',
+    body: {'operation': operation, 'paid_uah': paid},
+  );
+
   Future<dynamic> postIds(
     String path,
     List<int> ids, {

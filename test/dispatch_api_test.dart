@@ -40,9 +40,13 @@ void main() {
     final requests = <String>[];
     server.listen((r) async {
       requests.add(r.uri.path);
-      expect(r.method, 'POST');
+      expect(r.method, r.uri.path.endsWith('/expense') ? 'PUT' : 'POST');
       expect(r.headers.value('Authorization'), 'Bearer mock');
-      if (r.uri.path.endsWith('/photos')) {
+      if (r.uri.path.endsWith('/expense')) {
+        final data = jsonDecode(await utf8.decoder.bind(r).join());
+        expect(data, {'operation': 'test-operation', 'paid_uah': '0.00'});
+        r.response.write('{"sender_kopecks":0}');
+      } else if (r.uri.path.endsWith('/photos')) {
         final text = await utf8.decoder.bind(r).join();
         expect(r.headers.contentType!.mimeType, 'multipart/form-data');
         expect(text, contains('name="file"'));
@@ -72,10 +76,18 @@ void main() {
       api.dispatchSheet(3, {}, () => true),
       throwsA(isA<FarmError>()),
     );
+    final saved = await api.recordParcelExpense(
+      2,
+      'test-operation',
+      '0.00',
+      () => true,
+    );
+    expect(saved['sender_kopecks'], 0);
     expect(requests, [
       '/api/v1/drukarmy/orders/1/photos',
       '/api/v1/nova-poshta/issues/2/sheet.pdf',
       '/api/v1/nova-poshta/issues/3/sheet.pdf',
+      '/api/v1/nova-poshta/issues/2/expense',
     ]);
   });
 }
