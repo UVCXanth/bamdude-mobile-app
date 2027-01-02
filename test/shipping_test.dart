@@ -13,6 +13,7 @@ class _Farm extends Fake implements BamDude {
   @override
   String? sessionId = 'session';
   final fresh = ValueNotifier(true);
+  bool privateAvailable = false;
   bool auto = false, old = false, lost = false, stale = false;
   final Json order = {'id': 3, 'code': 'OR-3', 'status': 'active'};
   final Json line = {'line_id': 5, 'held': 20, 'product_name': 'Gear'};
@@ -129,6 +130,7 @@ class _Farm extends Fake implements BamDude {
           if (auto) {'name': 'Depot', 'declared_uah': 500},
         ],
         'creation_enabled': auto,
+        if (privateAvailable) 'private_recipient_enabled': true,
       };
     }
     if (path == 'nova-poshta/profiles') {
@@ -515,6 +517,45 @@ void main() {
     return api;
   }
 
+  testWidgets('private recipient is only sent on explicit confirmation', (
+    t,
+  ) async {
+    room(t);
+    final api = bookable()..privateAvailable = true;
+    await _open(t, api);
+    await t.enterText(field(tr.parcelGross), '2.5');
+    await tap(t, find.text(tr.parcelCreate));
+    await t.pump(const Duration(milliseconds: 700));
+    await t.pumpAndSettle();
+    // A different surname with the same phone is not a match.
+    await tap(t, find.text(tr.parcelPrivateAdd));
+    expect(find.text(tr.parcelPrivateName), findsWidgets);
+    await t.enterText(field(tr.parcelFullName), 'Приклад Тест');
+    await t.pumpAndSettle();
+    expect(
+      t
+          .widget<CheckboxListTile>(
+            find.widgetWithText(CheckboxListTile, tr.parcelPrivateAdd),
+          )
+          .value,
+      false,
+    );
+    await tap(t, find.text(tr.parcelPrivateAdd));
+    expect(find.text(tr.parcelPrivateName), findsNothing);
+    expect(api.quotes.last['branch'], 'point');
+    await tap(t, find.textContaining(tr.parcelConfirm));
+    expect(api.writes, isEmpty);
+    expect(find.textContaining(tr.parcelPrivateNote), findsWidgets);
+    await tap(t, find.widgetWithText(FilledButton, tr.msgConfirm));
+    final sent = api.writes.single;
+    expect(sent['recipient']['name'], 'Приклад Тест');
+    final booking = sent['create_waybill'] as Json;
+    expect(booking['private_recipient'], true);
+    expect(booking.containsKey('recipient'), false);
+    expect(booking.containsKey('contact'), false);
+    expect(booking['route']['branch'], 'point');
+  });
+
   testWidgets(
     'three one-off boxes use one name throughout, with separate photo guidance',
     (t) async {
@@ -632,6 +673,7 @@ void main() {
       expect(find.textContaining('Пластик 33 PART-2 8шт'), findsWidgets);
       await tap(t, find.widgetWithText(FilledButton, tr.msgConfirm));
       final sent = api.writes.single;
+      expect(sent['create_waybill'].containsKey('private_recipient'), false);
       expect(sent['create_waybill']['contact'], 'number');
       expect(sent['create_waybill']['recipient'], 'person');
       expect(
