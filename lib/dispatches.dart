@@ -1,5 +1,26 @@
 part of 'shipping.dart';
 
+bool parcelQueueReady(Json d, DateTime now) {
+  final value = d['last_seen_at'];
+  if (value is! String) return false;
+  final stamp = DateTime.tryParse(
+    RegExp(r'(Z|[+-]\d\d:\d\d)$').hasMatch(value) ? value : '${value}Z',
+  );
+  if (stamp == null) return false;
+  final age = now.difference(stamp).inSeconds;
+  return age >= -15 &&
+      age <= 120 &&
+      d['enabled'] == true &&
+      d['driver'] == 'windows-queue' &&
+      d['transport'] == 'windows' &&
+      d['protocol_version'] == 2 &&
+      d['printer_reachable'] == true &&
+      d['paper_state'] != 0 &&
+      d['installation_id'] is String &&
+      (d['installation_id'] as String).startsWith('win:') &&
+      ['101', 'A4', 'A3'].contains(d['cassette_barcode']);
+}
+
 class Dispatches extends StatefulWidget {
   const Dispatches({
     super.key,
@@ -38,6 +59,7 @@ class _DispatchesState extends State<Dispatches> {
       jobs = [],
       documents = [],
       markings = [];
+  List<Json> bridge = [];
   Json? note, booking, tracking;
   int place = 0;
   String? profile;
@@ -105,6 +127,7 @@ class _DispatchesState extends State<Dispatches> {
       expense = null;
       documents = [];
       markings = [];
+      bridge = [];
       shipments = [];
       entries = [];
       profiles = [];
@@ -146,6 +169,15 @@ class _DispatchesState extends State<Dispatches> {
         if (booking?['waybill'] != null) {
           tracking = await optional('$path/tracking');
           markings = asRows(await optional('$path/markings') ?? []);
+          if (markings.isNotEmpty) {
+            try {
+              bridge = asRows(await api.readPath('label-devices'))
+                  .where((d) => parcelQueueReady(d, DateTime.now()))
+                  .toList();
+            } on FarmError {
+              bridge = [];
+            }
+          }
         }
         profiles = asRows((await optional('$_np/profiles'))?['profiles'] ?? []);
         if (profiles.isNotEmpty) profile ??= profiles.first['name'];
@@ -190,7 +222,17 @@ class _DispatchesState extends State<Dispatches> {
           printId = print;
           jobs = [];
         }
-        if (url == '$path/expense') {
+        if (url == '$path/retry') {
+          try {
+            final reply = await api.postPath(url, body, active: current);
+            if (reply is! Map || reply['waybill'] == null) {
+              return tr.parcelRetryBlocked;
+            }
+            return _join([tr.parcelNp, reply['waybill']]);
+          } on FarmError {
+            return tr.parcelRetryBlocked;
+          }
+        } else if (url == '$path/expense') {
           await api.recordParcelExpense(
             id!,
             body['operation'],
@@ -232,13 +274,20 @@ class _DispatchesState extends State<Dispatches> {
     }
   }
 
-  Widget action(Json rule) {
+  Widget action(Json rule, {Json? queue}) {
     final pdf = rule['destination'] == 'PDF';
     final one = rule['per_place'] == true && place != 0;
     final request = {'rule': rule, 'waybill': waybill, if (one) 'place': place};
     final info = _join([
       rule['kind'] == 'drukarmy' ? 'ДА' : 'НП',
-      pdf ? 'PDF' : profile,
+      pdf
+          ? 'PDF'
+          : (queue == null
+                ? profile
+                : _join([
+                    tr.parcelQuickBridge,
+                    queue['name'] ?? queue['model'],
+                  ])),
       rule['sheet'],
       "${rule['copies']}×",
       if (rule['per_place'] == true) one ? '#$place' : tr.parcelAll,
@@ -251,6 +300,10 @@ class _DispatchesState extends State<Dispatches> {
           : () async {
               if (pdf) {
                 await share(request);
+                return;
+              }
+              if (queue != null && !parcelQueueReady(queue, DateTime.now())) {
+                await load();
                 return;
               }
               final op = _uuid.v4();
@@ -292,6 +345,30 @@ class _DispatchesState extends State<Dispatches> {
         Text('${tr.parcelPlaces} $places'),
         if (da != null)
           Text(_join([tr.parcelDa, da['state'], da['parcel'], da['reason']])),
+        if (waybill.isEmpty &&
+            booking?['refused'] == true &&
+            booking?['can_retry'] == true &&
+            op != null) ...[
+          Text(tr.parcelRefusedNp),
+          FilledButton.icon(
+            icon: const Icon(Icons.refresh),
+            onPressed: active
+                ? () => command(
+                    tr.parcelRetryNp,
+                    '$path/retry',
+                    {'operation': op},
+                    details: _join([
+                      tr.parcelRefusedNp,
+                      note?['recipient_name'],
+                      note?['delivery_details'],
+                      tr.parcelPlaces,
+                      places,
+                    ]),
+                  )
+                : null,
+            label: Text(tr.parcelRetryNp),
+          ),
+        ],
         if (travel != null)
           Text(
             _join([
@@ -397,6 +474,15 @@ class _DispatchesState extends State<Dispatches> {
             0: tr.parcelAll,
             for (var i = 1; i <= places; i++) i: '#$i',
           }, (v) => setState(() => place = v)),
+          if (hasNp && verified)
+            for (final d in bridge)
+              action({
+                'kind': 'nova_poshta',
+                'copies': 1,
+                'sheet': d['cassette_barcode'],
+                'destination': d['installation_id'],
+                'per_place': true,
+              }, queue: d),
           if (hasDa)
             action({
               'kind': 'drukarmy',

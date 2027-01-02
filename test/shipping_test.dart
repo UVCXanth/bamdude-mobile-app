@@ -91,6 +91,7 @@ class _Farm extends Fake implements BamDude {
   final writes = <Json>[];
   int checks = 0;
   bool verified = false;
+  bool npRefused = false;
   @override
   Future<dynamic> recordParcelExpense(
     int issue,
@@ -149,6 +150,30 @@ class _Farm extends Fake implements BamDude {
         ],
       };
     }
+    if (path == 'label-devices') {
+      return <Json>[
+        for (final enabled in [true, false])
+          {
+            'enabled': enabled,
+            'name': enabled ? 'Queue 1' : 'Queue 2',
+            'driver': 'windows-queue',
+            'protocol_version': 2,
+            'last_seen_at': DateTime.now().toUtc().toIso8601String(),
+            'installation_id': 'win:example',
+            'transport': 'windows',
+            'printer_reachable': true,
+            'cassette_barcode': '101',
+          },
+      ];
+    }
+    if (npRefused && path == 'nova-poshta/issues/9') {
+      return <String, dynamic>{
+        'operation': 'op',
+        'refused': true,
+        'can_retry': true,
+        'places': 2,
+      };
+    }
     if (verified && path == 'nova-poshta/issues/9') {
       return <String, dynamic>{
         'waybill': '20450000000001',
@@ -196,7 +221,7 @@ class _Farm extends Fake implements BamDude {
         'code': 'DN-9',
         'project_id': 3,
         'units': 15,
-        'waybill': '20450000000001',
+        'waybill': npRefused ? null : '20450000000001',
       };
     }
     if (path == 'nova-poshta/issues/9') return null;
@@ -1001,7 +1026,31 @@ void main() {
       expect(count, findsOneWidget);
       expect(find.textContaining('win:synthetic'), findsNothing);
       expect(find.textContaining('Thermal'), findsWidgets);
+      expect(find.textContaining('Queue 1'), findsOneWidget);
+      expect(find.textContaining('Queue 2'), findsNothing);
+      expect(find.text(tr.parcelRetryNp), findsNothing);
       expect(api.writes, hasLength(1));
+    },
+  );
+  testWidgets(
+    'explicit refusal offers a confirmed retry without issuing stock',
+    (t) async {
+      final api = _Farm()..npRefused = true;
+      await t.pumpWidget(
+        FarmApp(
+          home: Dispatches(
+            api: api,
+            fresh: api.fresh,
+            order: api.order,
+            issue: 9,
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(find.text(tr.parcelRetryNp), findsOneWidget);
+      await t.tap(find.text(tr.parcelRetryNp));
+      await t.pumpAndSettle();
+      expect(api.writes, isEmpty);
     },
   );
   testWidgets('older server keeps the new shipment action unavailable', (

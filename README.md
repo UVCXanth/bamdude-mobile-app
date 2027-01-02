@@ -23,6 +23,8 @@ For a product with confirmed surplus, entering more than the remaining plan firs
 
 Shipment requires a BamDude user session and a server with the [shipping changes](https://github.com/kainpl/bamdude/pull/186). Choose identical or mixed boxes, attach DrukArmy photos to eligible orders and review the estimate before booking where enabled. Set the Nova Poshta key in the BamDude web UI. The phone talks only to BamDude.
 
+In **0.8.14**, retry a refused waybill from the saved dispatch on a compatible server. Confirm a Bridge printer for all available Nova Poshta markings or a single box.
+
 In **0.8.13**, supported servers show the declared value for the whole waybill. Edit it for one shipment without changing the origin. The delivery price is separate.
 
 Custom boxes in **0.8.12** have editable default names. Clearing the name of a one-off box keeps the suggested name. If you save the size, enter a name or keep the suggested one. A message above each disabled action tells you what to check next.
@@ -48,7 +50,7 @@ Android background checks are periodic. The optional [iOS Live Activity](docs/ap
 
 ## Build and test
 
-Version **0.8.13+20** uses Flutter 3.50.4 and Dart 3.14.4. Start with the [Flutter setup guide](https://docs.flutter.dev/get-started/install). The Android build used JDK 21.
+Version **0.8.14+21** uses Flutter 3.50.4 and Dart 3.14.4. Start with the [Flutter setup guide](https://docs.flutter.dev/get-started/install). The Android build used JDK 21.
 
 ```sh
 git clone https://github.com/UVCXanth/bamdude-mobile-app.git
@@ -77,6 +79,8 @@ Run the simulated operator workflow on a dedicated Android emulator with `flutte
 Для роботи з фермою вкажіть адресу BamDude та увійдіть за допомогою облікового запису або ключа API. Виберіть мову на екрані входу або в налаштуваннях. Для підключення використовуйте HTTPS. Перед підтвердженням зняття друку фізично очистіть стіл — наступний друк може початися автоматично.
 
 У замовленні верхня смуга показує готовність. На смузі видачі зеленим позначено видане, блакитним — доступне до видачі, сірим — нестачу. Для перерахунку всієї коробки потрібна підтримка сервера. Окремо перевірте деталі, зарезервовані з вільного складу.
+
+У **0.8.14** після відмови Нової пошти можна повторити створення ТТН з наявної видачі на сумісному сервері. Для друку через Bridge виберіть усі місця або одну коробку.
 
 У **0.8.13** з оновленим сервером оголошена вартість стосується всієї ТТН. Суму для окремого відправлення можна змінити, збережені налаштування залишаться без змін. Тариф показано окремо.
 
