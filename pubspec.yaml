@@ -1,7 +1,7 @@
 name: bamdude_mobile
 description: "BamDude Mobile for Android, iPhone and iPad"
 publish_to: 'none'
-version: 0.8.13+20
+version: 0.8.14+21
 
 environment:
   sdk: ^3.14.4
