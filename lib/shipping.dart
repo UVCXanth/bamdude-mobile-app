@@ -435,6 +435,16 @@ class _ShipmentState extends State<Shipment> {
 
   String get deliveryName => _text(fields['name']!.text);
   String? get phone => _uaPhone(fields['phone']!.text);
+  bool get privateNameValid {
+    final parts = deliveryName.split(RegExp(r'\s+'));
+    final word = RegExp(
+      r"^[А-ЩЬЮЯЄІЇҐа-щьюяєіїґ]+(?:[-’ʼ'][А-ЩЬЮЯЄІЇҐа-щьюяєіїґ]+)*$",
+    );
+    return parts.length >= 2 &&
+        parts.length <= 3 &&
+        parts.every((part) => part.length <= 64 && word.hasMatch(part));
+  }
+
   bool get wrongContact {
     final other = targets['contacts']?['phone'] as String?;
     return other != null && _uaPhone(other) != phone;
@@ -476,6 +486,7 @@ class _ShipmentState extends State<Shipment> {
 
   void clearLookup(String field) {
     if (field == 'name' || field == 'phone') {
+      usePrivate = false;
       forget('recipients');
       forget('contacts');
     } else {
@@ -598,6 +609,8 @@ class _ShipmentState extends State<Shipment> {
   bool report = false,
       create = false,
       enabled = false,
+      privateAvailable = false,
+      usePrivate = false,
       busy = false,
       loaded = false;
   String? error;
@@ -702,10 +715,11 @@ class _ShipmentState extends State<Shipment> {
     if (create) {
       if (!enabled) return tr.parcelOff;
       if (phone == null) return tr.parcelPhoneNeeded;
-      if (targets['recipients'] == null) {
+      if (usePrivate && !privateNameValid) return tr.parcelPrivateName;
+      if (!usePrivate && targets['recipients'] == null) {
         return missing('recipients', tr.parcelRecipient);
       }
-      if (targets['contacts'] == null) {
+      if (!usePrivate && targets['contacts'] == null) {
         return missing('contacts', tr.parcelContact);
       }
       if (wrongContact) return tr.parcelPhoneMismatch;
@@ -777,6 +791,9 @@ class _ShipmentState extends State<Shipment> {
       configured = settings['configured'] == true;
       if (configured) origins = asRows(settings['origins']);
       enabled = settings['creation_enabled'] == true;
+      privateAvailable =
+          enabled && settings['private_recipient_enabled'] == true;
+      if (!privateAvailable) usePrivate = false;
       if (origins.isNotEmpty) origin = origins.first['name'];
       try {
         profiles = asRows((await api.readPath('$_np/profiles'))['profiles']);
@@ -891,7 +908,13 @@ class _ShipmentState extends State<Shipment> {
     'branches' => _branchMatches(address, row['name']),
     'recipients' =>
       deliveryName.isNotEmpty && _fold(row['name']) == _fold(deliveryName),
-    'contacts' => phone != null && phone == _uaPhone(row['phone']),
+    'contacts' =>
+      phone != null &&
+          phone == _uaPhone(row['phone']) &&
+          (!privateAvailable ||
+              _fold(row['name']) == _fold(deliveryName) ||
+              _fold(row['name']).split(' ').take(2).join(' ') ==
+                  _fold(deliveryName)),
     _ => false,
   };
 
@@ -920,6 +943,7 @@ class _ShipmentState extends State<Shipment> {
 
   Future<void> suggest(String kind, {String? parent}) async {
     if (!ready() || pending.containsKey(kind)) return;
+    if (usePrivate && (kind == 'contacts' || kind == 'recipients')) return;
     if (targets.containsKey(kind)) {
       follow(kind);
       return;
@@ -1058,8 +1082,12 @@ class _ShipmentState extends State<Shipment> {
           'route': route,
           'expected_uah': estimate!['cost_uah'],
           'description': description.trim(),
-          'recipient': targets['recipients']!['ref'],
-          'contact': targets['contacts']!['ref'],
+          if (usePrivate)
+            'private_recipient': true
+          else ...{
+            'recipient': targets['recipients']!['ref'],
+            'contact': targets['contacts']!['ref'],
+          },
         }
       else
         'waybill': number,
@@ -1083,9 +1111,14 @@ class _ShipmentState extends State<Shipment> {
         "${g['name']} · ${_boxSize(g)} · ${g['count']} × ${_displayUnits(g['gross_g'], 3)} ${tr.parcelKg}",
       if (create) ...[
         tr.parcelCreate,
+        if (usePrivate) tr.parcelPrivateNote,
         _join([
           origin,
-          for (final k in ['cities', 'branches', 'recipients', 'contacts'])
+          for (final k in [
+            'cities',
+            'branches',
+            if (!usePrivate) ...['recipients', 'contacts'],
+          ])
             targets[k]?['name'],
           targets['contacts']?['phone'],
         ]),
@@ -1530,6 +1563,7 @@ class _ShipmentState extends State<Shipment> {
                             FocusScope.of(context).unfocus();
                             change(() {
                               create = v;
+                              usePrivate = false;
                               pending.clear();
                               candidates.clear();
                               failed.clear();
@@ -1579,17 +1613,38 @@ class _ShipmentState extends State<Shipment> {
                             pick('branches', tr.parcelBranch, parent: 'cities'),
                             if (create) ...[
                               if (phone == null) Text(tr.parcelPhoneNeeded),
-                              if (wrongContact) Text(tr.parcelPhoneMismatch),
-                              pick(
-                                'recipients',
-                                tr.parcelRecipient,
-                                child: 'contacts',
-                              ),
-                              pick(
-                                'contacts',
-                                tr.parcelContact,
-                                parent: 'recipients',
-                              ),
+                              if (privateAvailable &&
+                                  targets['contacts'] == null &&
+                                  !pending.containsKey('contacts') &&
+                                  !pending.containsKey('recipients'))
+                                CheckboxListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  title: Text(tr.parcelPrivateAdd),
+                                  subtitle: Text(
+                                    usePrivate && !privateNameValid
+                                        ? tr.parcelPrivateName
+                                        : tr.parcelPrivateNote,
+                                  ),
+                                  value: usePrivate,
+                                  onChanged: busy
+                                      ? null
+                                      : (v) => setState(
+                                          () => usePrivate = v == true,
+                                        ),
+                                ),
+                              if (!usePrivate) ...[
+                                if (wrongContact) Text(tr.parcelPhoneMismatch),
+                                pick(
+                                  'recipients',
+                                  tr.parcelRecipient,
+                                  child: 'contacts',
+                                ),
+                                pick(
+                                  'contacts',
+                                  tr.parcelContact,
+                                  parent: 'recipients',
+                                ),
+                              ],
                               TextFormField(
                                 onTapOutside: (_) => FocusManager
                                     .instance
